@@ -1,0 +1,17 @@
+__pycache__/
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+# Large rasters and outputs stay out of git
+data/raw/
+data/interim/
+data/chips/
+*.tif
+*.tiff
+*.zip
+checkpoints/
+lightning_logs/
+runs/
+wandb/

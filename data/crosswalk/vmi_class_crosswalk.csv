@@ -1,0 +1,68 @@
+map_unit_code,map_unit_name,parks,lifeform_group,is_wetland,note
+B30,Successional gravel bar shrubland,MORA NOCA OLYM,Broadleaf tree,no,Gravel bar shrubland: reports list it under Broadleaf trees (successional stage of B31)
+B31,Broadleaf riparian and swamp forest,MORA NOCA OLYM,Broadleaf tree,yes,Riparian/swamp forest: Broadleaf in lifeform map; also discussed under Wetlands
+B32,Coastal red alder forest,OLYM,Broadleaf tree,no,
+B33,"Upland red alder, bigleaf maple and conifer forest",NOCA OLYM,Broadleaf tree,no,
+B34,Bigleaf maple and Douglas-fir debris apron forest,NOCA,Broadleaf tree,no,
+B35,Upland paper birch and conifer forest,NOCA,Broadleaf tree,no,
+C00,"Sitka spruce, western hemlock, salal and sword fern forest",OLYM,Conifer,no,
+C01,"Redcedar, western hemlock, salal and evergreen huckleberry forest",OLYM,Conifer,no,
+C02,"Redcedar, Labrador-tea, slough sedge and sphagnum bog",OLYM,Conifer,yes,Bog: OLYM report lists it under Conifers (lowland forests)
+C03,"Sitka spruce, western hemlock and wood-sorrel forest",MORA OLYM,Conifer,no,
+C04,"Moist western hemlock, Douglas-fir and foamflower forest",MORA NOCA OLYM,Conifer,no,
+C05,"Western hemlock, Douglas-fir and sword fern forest",MORA NOCA OLYM,Conifer,no,
+C06,"Western hemlock, Douglas-fir and salal forest",MORA NOCA OLYM,Conifer,no,
+C07,North Cascades dry Douglas-fir forest,NOCA,Conifer,no,
+C08,Olympic dry Douglas-fir forest,OLYM,Conifer,no,
+C09,Ponderosa pine and Douglas-fir woodland,NOCA,Conifer,no,
+C10,"Moist silver fir, western hemlock and foamflower forest",MORA NOCA OLYM,Conifer,no,
+C11,Mesic silver fir and western hemlock forest,MORA NOCA OLYM,Conifer,no,
+C12,"Silver fir, hemlock and Alaska blueberry forest",MORA NOCA OLYM,Conifer,no,
+C13,"Mountain hemlock, silver fir and Cascade azalea forest",MORA NOCA OLYM,Conifer,no,
+C14,"Silver fir, big huckleberry and beargrass forest",MORA NOCA OLYM,Conifer,no,
+C15,Lodgepole pine and Douglas-fir woodland,MORA NOCA OLYM,Conifer,no,
+C16,North Cascades Douglas-fir and subalpine fir woodland,NOCA,Conifer,no,
+C20,Subalpine fir and Sitka valerian forest and woodland,MORA NOCA OLYM,Conifer,no,
+C21,"Mountain hemlock, subalpine fir and heather woodland",MORA NOCA OLYM,Conifer,no,
+C22,Subalpine larch woodland,NOCA,Conifer,no,
+C23,Mount Rainier subalpine fir and whitebark pine woodland,MORA,Conifer,no,
+C24,Olympic subalpine fir and lodgepole pine woodland,OLYM,Conifer,no,
+C25,North Cascades subalpine fir and whitebark pine woodland,NOCA,Conifer,no,
+C26,Conifer krummholz and treed cliff,MORA NOCA OLYM,Conifer,no,Krummholz: reports list it under Conifers
+H50W,Lowland marsh and meadow,MORA NOCA OLYM,Herbaceous,yes,
+H51W,Subalpine herbaceous wetland,MORA NOCA OLYM,Herbaceous,yes,
+H52,Cow parsnip meadow,NOCA OLYM,Herbaceous,no,
+H53,Showy sedge and Sitka valerian meadow,MORA NOCA OLYM,Herbaceous,no,
+H54,Moist talus vegetation,NOCA OLYM,Herbaceous,no,Moist talus vegetation: reports list it under Upland herbaceous
+H55,Olympic aster scree meadow,OLYM,Herbaceous,no,Scree meadow: reports list it under Upland herbaceous
+H56,Subalpine summer-dry grass-forb meadow,MORA OLYM,Herbaceous,no,
+H57,Green fescue dry meadow,MORA NOCA,Herbaceous,no,
+H58,Bedrock balds and sparsely vegetated forest openings,MORA NOCA OLYM,Herbaceous,no,Bedrock balds: reports list it under Upland herbaceous; counted as vegetated in metadata
+H60W,Black alpine sedge wetland,MORA NOCA OLYM,Herbaceous,yes,
+H61,Spreading phlox and common juniper dry meadow,OLYM,Herbaceous,no,Phlox/juniper dry meadow: reports list it under Upland herbaceous
+H62,Alpine sparse herbaceous vegetation,MORA NOCA OLYM,Herbaceous,no,Alpine: reports have no alpine group; lumped by lifeform
+H63,Alpine buckwheat pumice vegetation,MORA,Herbaceous,no,Alpine pumice: lumped by lifeform
+H64,Alpine lupine pumice vegetation,MORA,Herbaceous,no,Alpine pumice: lumped by lifeform
+M90,Ruderal meadow,OLYM,Other disturbed (mask),no,Ruderal meadow (former farmland): reports discuss it with disturbed/developed areas
+M92,Burned with uncertain vegetation,MORA NOCA OLYM,Other disturbed (mask),no,
+M93,Timberland with uncertain vegetation,MORA NOCA OLYM,Other disturbed (mask),no,
+M94,Development,MORA NOCA OLYM,Developed (mask),no,
+M95,Roads in park,MORA NOCA OLYM,Developed (mask),no,
+M96,Cleared corridors,NOCA,Developed (mask),no,
+R70,Coastal barren,OLYM,Rock barren,no,
+R71,Alluvial barren and debris-covered ice,MORA NOCA OLYM,Rock barren,no,Includes debris-covered ice: reports list it under Natural abiotic (rock barren)
+R72,Colluvial barren,MORA NOCA OLYM,Rock barren,no,
+R73,Bedrock barren,MORA NOCA OLYM,Rock barren,no,
+S40W,Low elevation shrub-dominated wetland,MORA NOCA OLYM,Shrubland,yes,Shrub wetland: assumed Shrubland lifeform (tall vs standard not checked)
+S41W,Subalpine willow wetland,MORA NOCA OLYM,Shrubland,yes,
+S42,Sitka willow riparian shrubland,NOCA OLYM,Tall shrub,no,
+S43,Sitka alder shrubland,MORA NOCA OLYM,Tall shrub,no,
+S44,"Thimbleberry shrubland, tall forbs and bracken fern",NOCA OLYM,Shrubland,no,Reports list it under Upland shrublands
+S45,Vine maple shrubland,MORA NOCA OLYM,Tall shrub,no,
+S46,Snowbrush and Scouler's willow shrubland,NOCA,Tall shrub,no,Reports list it under Upland tall shrubs
+S47,Successional huckleberry shrubland,MORA NOCA OLYM,Shrubland,no,
+S48,Subalpine heather shrubland,MORA NOCA OLYM,Shrubland,no,
+S49,Alpine heather shrubland,MORA NOCA OLYM,Shrubland,no,Alpine heather: reports list it under Upland shrublands
+W80,Salt water,OLYM,Water,no,
+W81,Fresh water,MORA NOCA OLYM,Water,no,
+W82,Exposed snow and ice,MORA NOCA OLYM,Snow and ice,no,

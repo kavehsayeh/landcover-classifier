@@ -1,0 +1,28 @@
+parks: [MORA, NOCA, OLYM]
+paths:
+  raw: data/raw
+  chips: data/chips
+  crosswalk: data/crosswalk/vmi_class_crosswalk.csv
+imagery:
+  source: naip_2009_2015_mosaic
+  bands: [red, green, blue, nir]
+  resolution_m: 1.0
+dem:
+  source: 3dep_10m
+labels:
+  source: nccn_vmi_2021
+  resolution_m: 3.0
+chips:
+  size_px: 256
+  class_balanced_fraction: 0.33
+split:
+  strategy: spatial_blocks
+  val_fraction: 0.15
+  test_fraction: 0.15
+model:
+  name: clay_v1_5
+  extra_bands: [elevation]
+train:
+  batch_size: 16
+  epochs: 20
+  lr: 1.0e-4
