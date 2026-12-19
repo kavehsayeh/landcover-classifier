@@ -105,3 +105,13 @@ def test_select_chips_balances_train():
     assert len(kept) == 100
     share_rare = sum(c.col == 1 for c in kept) / len(kept)
     assert share_rare > 0.2  # rare class is 10% of chips but oversampled
+
+
+def test_test_split_kept_in_full():
+    cfg = chipping.ChipConfig(keep_fraction=0.33, test_keep_fraction=1.0)
+    counts = np.array([100, 0, 0, 0, 0, 0, 0, 0])
+    chips = [chipping.Chip("P", i, 0, 0, 0, s, 1.0, counts)
+             for s in ("train", "val", "test") for i in range(300)]
+    kept = chipping.select_chips(chips, cfg)
+    by_split = {s: sum(c.split == s for c in kept) for s in ("train", "val", "test")}
+    assert by_split == {"train": 99, "val": 99, "test": 300}

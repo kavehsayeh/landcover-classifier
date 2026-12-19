@@ -16,7 +16,8 @@ chips:
   size_px: 256              # at the imagery's native resolution
   min_valid_fraction: 0.5   # labelled share a chip needs
   max_nodata_fraction: 0.1  # empty imagery share a chip may have
-  keep_fraction: 0.33       # write a third of usable chips (class-balanced for train)
+  keep_fraction: 0.33       # write a third of usable train/val chips (class-balanced for train)
+  test_keep_fraction: 1.0   # write every usable test chip, so the held-out park is scored in full
   balance_power: 0.5
   seed: 0
 split:

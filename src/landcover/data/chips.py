@@ -32,7 +32,8 @@ class ChipConfig:
     block_m: float = 2560.0  # side of the spatial blocks that are kept in one split
     val_fraction: float = 0.15
     test_fraction: float = 0.0  # share of blocks in the other parks also sent to test
-    keep_fraction: float = 1.0  # share of usable chips to write, per split
+    keep_fraction: float = 1.0  # share of usable train and val chips to write
+    test_keep_fraction: float = 1.0  # share of usable test chips to write
     balance_power: float = 0.5  # 0 = uniform sampling, 1 = weight by inverse class frequency
     seed: int = 0
 
@@ -100,18 +101,20 @@ def plan_chips(park: str, imagery_path: Path, labels_path: Path, cfg: ChipConfig
 
 
 def select_chips(chips: list[Chip], cfg: ChipConfig) -> list[Chip]:
-    """Keep cfg.keep_fraction of each split.
+    """Keep cfg.keep_fraction of train and val, and cfg.test_keep_fraction of test.
 
     Train chips are sampled with weights that favour rare classes; val and test are sampled
     uniformly so their class mix stays representative.
     """
-    if cfg.keep_fraction >= 1.0:
-        return list(chips)
     rng = np.random.default_rng(cfg.seed)
     kept: list[Chip] = []
     for split in ("train", "val", "test"):
         group = [c for c in chips if c.split == split]
-        n = round(cfg.keep_fraction * len(group))
+        fraction = cfg.test_keep_fraction if split == "test" else cfg.keep_fraction
+        if fraction >= 1.0:
+            kept.extend(group)
+            continue
+        n = round(fraction * len(group))
         if n == 0:
             continue
         if split == "train":
