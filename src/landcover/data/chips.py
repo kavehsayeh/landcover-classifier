@@ -87,13 +87,17 @@ def plan_chips(park: str, imagery_path: Path, labels_path: Path, cfg: ChipConfig
             _aligned(lab, img, Resampling.nearest, IGNORE_INDEX) as vrt:
         for row in range(0, img.height - cfg.size_px + 1, cfg.size_px):
             for col in range(0, img.width - cfg.size_px + 1, cfg.size_px):
+                # Select subblock of raster
                 window = Window(col, row, cfg.size_px, cfg.size_px)
+                # Look at present class labels (downsampled)
                 labels = vrt.read(1, window=window, out_shape=(small, small),
                                   resampling=Resampling.nearest)
+                # Drop block with too many missing/ignored labels
                 valid = labels != IGNORE_INDEX
                 frac = float(valid.mean())
                 if frac < cfg.min_valid_fraction:
                     continue
+                # Count number of labels present, store subblock in a chip, and assign to test split
                 counts = np.bincount(labels[valid], minlength=N_CLASSES)[:N_CLASSES]
                 x, y = img.xy(row + cfg.size_px / 2, col + cfg.size_px / 2)
                 chips.append(Chip(park, row, col, x, y, assign_split(park, x, y, cfg), frac, counts))
@@ -143,14 +147,17 @@ def write_chips(chips: list[Chip], imagery_path: Path, labels_path: Path, dem_pa
         for chip in chips:
             window = Window(chip.col, chip.row, cfg.size_px, cfg.size_px)
             image = img.read(window=window)
+            # Toss chips that have too much missing data (near edges of mosaic)
             nodata = float((image == 0).all(axis=0).mean())
             if nodata > cfg.max_nodata_fraction:
                 continue
             label, wetland = lab_vrt.read((1, 2), window=window)
             elevation = dem_vrt.read(1, window=window).astype(np.float32)
+            # Toss chips with missing elevation data. Label points with missing imagery with the ignore index.
             if np.isnan(elevation).any():
                 continue
             label[(image == 0).all(axis=0)] = IGNORE_INDEX
+            # Save the resulting chip, wth metadata in rows.
             path = out_dir / chip.split / f"{chip.chip_id}.npz"
             path.parent.mkdir(parents=True, exist_ok=True)
             np.savez_compressed(path, image=image, dem=elevation, label=label, wetland=wetland)
