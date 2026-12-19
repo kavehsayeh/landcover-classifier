@@ -1,7 +1,7 @@
 """Cut aligned image / elevation / label chips on the imagery grid.
 
 Pass 1 reads only the labels (decimated) to find usable chips and their class mix, assigns each
-chip to train/val/test by spatial block, and picks a class-balanced subset. Pass 2 reads the
+chip to a split (held-out parks are all test; other parks go to train/val by spatial block), and picks a class-balanced subset. Pass 2 reads the
 imagery, labels and DEM for the chosen chips and writes one compressed .npz per chip.
 """
 
@@ -28,9 +28,10 @@ class ChipConfig:
     size_px: int = 256
     min_valid_fraction: float = 0.5  # share of labelled (non-255) pixels a chip needs
     max_nodata_fraction: float = 0.1  # share of all-zero imagery pixels a chip may have
+    test_parks: tuple[str, ...] = ()  # parks held out entirely as the test set
     block_m: float = 2560.0  # side of the spatial blocks that are kept in one split
     val_fraction: float = 0.15
-    test_fraction: float = 0.15
+    test_fraction: float = 0.0  # share of blocks in the other parks also sent to test
     keep_fraction: float = 1.0  # share of usable chips to write, per split
     balance_power: float = 0.5  # 0 = uniform sampling, 1 = weight by inverse class frequency
     seed: int = 0
@@ -53,7 +54,13 @@ class Chip:
 
 
 def assign_split(park: str, x: float, y: float, cfg: ChipConfig) -> str:
-    """Deterministic split by spatial block, so neighbouring chips never straddle splits."""
+    """Pick a chip's split.
+
+    Every chip in a held-out park is test. Elsewhere the split is chosen per spatial block, by a
+    deterministic hash, so all chips in a block share a split.
+    """
+    if park in cfg.test_parks:
+        return "test"
     bx, by = int(x // cfg.block_m), int(y // cfg.block_m)
     digest = hashlib.sha1(f"{park}:{bx}:{by}:{cfg.seed}".encode()).digest()
     u = int.from_bytes(digest[:8], "big") / 2**64

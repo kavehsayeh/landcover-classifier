@@ -19,10 +19,11 @@ chips:
   keep_fraction: 0.33       # write a third of usable chips (class-balanced for train)
   balance_power: 0.5
   seed: 0
-split:                      # by spatial block, so neighbouring chips share a split
-  block_m: 2560
+split:
+  test_parks: [MORA]        # held out entirely: every Mount Rainier chip is test
+  block_m: 2560             # other parks split into train/val by spatial block
   val_fraction: 0.15
-  test_fraction: 0.15
+  test_fraction: 0.0        # no test blocks inside the training parks
 model:
   name: clay_v1_5
   extra_bands: [elevation]

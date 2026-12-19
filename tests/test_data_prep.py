@@ -53,7 +53,16 @@ def test_split_is_deterministic_and_blocky():
     assert a == chipping.assign_split("MORA", 1000.0, 1000.0, cfg)
     assert a == chipping.assign_split("MORA", 2000.0, 2500.0, cfg)  # same 2560 m block
     splits = [chipping.assign_split("MORA", x * 2560.0, 0.0, cfg) for x in range(2000)]
-    assert 0.6 < splits.count("train") / len(splits) < 0.8
+    assert 0.8 < splits.count("train") / len(splits) < 0.9  # 15% val, no test by default
+    assert "test" not in splits
+
+
+def test_held_out_park_is_all_test():
+    cfg = chipping.ChipConfig(test_parks=("MORA",))
+    points = [(x * 2560.0, y * 2560.0) for x in range(30) for y in range(30)]
+    assert {chipping.assign_split("MORA", x, y, cfg) for x, y in points} == {"test"}
+    other = {chipping.assign_split("OLYM", x, y, cfg) for x, y in points}
+    assert other == {"train", "val"}
 
 
 def test_end_to_end_chips(tmp_path):
