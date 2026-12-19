@@ -68,4 +68,4 @@ python scripts/prepare_data.py
 
 Each `.npz` holds `image` (bands x 256 x 256, uint8), `dem` (metres, float32), `label` (uint8, 255 = ignore) and `wetland` (0/1).
 
-Mosaic sizes: Mount Rainier 10.6 GB, North Cascades 21.2 GB and Olympic 38.1 GB. The DataStore doesn't support resuming, so an interrupted download starts over. Mount Rainier is the smallest download, so it's a good first run, but all of its chips go to test. Training needs North Cascades or Olympic.
+Mosaic sizes: Mount Rainier 10.6 GB, North Cascades 21.2 GB and Olympic 38.1 GB. If a download drops, the script resumes it from where it stopped, retrying with backoff; rerunning the script also picks up a leftover `.part` file. Mount Rainier is the smallest download, so it's a good first run, but all of its chips go to test. Training needs North Cascades or Olympic.
