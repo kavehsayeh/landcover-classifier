@@ -44,7 +44,9 @@ def main() -> None:
     raw = ROOT / cfg["paths"]["raw"]
     interim = ROOT / cfg["paths"]["interim"]
     chip_dir = ROOT / cfg["paths"]["chips"]
-    units = load_crosswalk(ROOT / cfg["paths"]["crosswalk"])
+    # Load crosswalk dict - key=str (representing broad labels), value=MapUnit (custom class)
+    units = load_crosswalk(ROOT / cfg["paths"]["crosswalk"]) 
+    # Load chipping parameters
     chip_cfg = chipping.ChipConfig(**cfg["chips"], **cfg["split"])
 
     for park in args.parks or cfg["parks"]:
@@ -54,13 +56,14 @@ def main() -> None:
         dem_tif = interim / park / "dem.tif"
 
         if "download" in args.steps:
+            # download park data (with imagery depending on passed params)
             fetch_park(park, spec, raw, imagery=not args.skip_imagery)
 
         if "labels" in args.steps:
-            vegmap = find_one(raw / park / "vegmap", "*_3m.tif")
-            vat = read_vat(vegmap.with_name(vegmap.name + ".vat.dbf"))
-            class_lut, wet_lut = build_luts(vat, units)
-            remap_raster(vegmap, class_lut, wet_lut, labels_tif)
+            vegmap = find_one(raw / park / "vegmap", "*_3m.tif") # read vegetation map
+            vat = read_vat(vegmap.with_name(vegmap.name + ".vat.dbf")) # map numerical code to VMI code
+            class_lut, wet_lut = build_luts(vat, units) # map numerical code to broad label
+            remap_raster(vegmap, class_lut, wet_lut, labels_tif) # remap numerical codes to broad labels
             print(f"  wrote {labels_tif.relative_to(ROOT)}")
 
         if "dem" in args.steps:
@@ -68,9 +71,12 @@ def main() -> None:
             print(f"  wrote {dem_tif.relative_to(ROOT)}")
 
         if "chips" in args.steps:
-            imagery = find_one(raw / park / "imagery", "*.tif")
+            imagery = find_one(raw / park / "imagery", "*.tif") # read park imagery
+            # Plan chip boundaries. Toss chips with many unlabeled regions. Split into train, test, and val.
             planned = chipping.plan_chips(park, imagery, labels_tif, chip_cfg)
+            # Downsample to keep training costs down (1/3 of chips, rare classes preserved)
             selected = chipping.select_chips(planned, chip_cfg)
+            # Process, write, and index chips. Data is now ready.
             rows = chipping.write_chips(selected, imagery, labels_tif, dem_tif, chip_dir, chip_cfg)
             chipping.write_index(rows, chip_dir / "index.csv")
             splits = Counter(r["split"] for r in rows)
