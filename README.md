@@ -46,3 +46,26 @@ python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 pytest
 ```
+
+## Preparing data
+
+`scripts/prepare_data.py` runs four steps per park. Run them all, or pick with `--parks` and `--steps`.
+
+```bash
+# Quick look: labels and elevation only (about 160 MB of downloads)
+python scripts/prepare_data.py --steps download labels dem --skip-imagery
+
+# Everything, including the NAIP mosaics (about 70 GB of zips, more once unpacked)
+python scripts/prepare_data.py
+```
+
+| Step | What it does | Output |
+|---|---|---|
+| `download` | Fetches each park's VMI map and NAIP 2009-15 orthomosaic from the NPS DataStore (`configs/sources.yaml`) and unpacks them. The mosaic zips use Deflate64, so this needs `7z` or `unzip` installed. | `data/raw/<PARK>/` |
+| `labels` | Maps the VMI raster to the 8 class ids through the crosswalk, using each park's own attribute table. Masked units and nodata become 255. A second band keeps the wetland flag. | `data/interim/<PARK>/labels.tif` (3 m) |
+| `dem` | Reads the USGS 3DEP 1/3 arc-second tiles straight from S3 and resamples them onto the label grid. | `data/interim/<PARK>/dem.tif` |
+| `chips` | Cuts 256 px chips on the imagery grid, with labels and elevation warped to match. It splits train, val and test by 2.56 km blocks so neighbouring chips never land in different splits. It keeps a third of the chips, picking train chips with a bias toward rare classes and val and test uniformly. | `data/chips/<split>/<chip>.npz`, `data/chips/index.csv` |
+
+Each `.npz` holds `image` (bands x 256 x 256, uint8), `dem` (metres, float32), `label` (uint8, 255 = ignore) and `wetland` (0/1).
+
+Mosaic sizes: Mount Rainier 10.6 GB, North Cascades 21.2 GB and Olympic 38.1 GB. The DataStore doesn't support resuming, so an interrupted download starts over. Start with Mount Rainier.
