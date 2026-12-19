@@ -43,12 +43,14 @@ def extract_zip(archive: Path, out_dir: Path) -> None:
     """Unpack a zip with 7z or unzip.
 
     The orthomosaic zips use Deflate64 compression, which Python's zipfile cannot read.
+    Overview pyramids (*.ovr) are skipped: the pipeline never reads them, they take gigabytes,
+    and the Mount Rainier mosaic's .ovr fails to decompress.
     """
     out_dir.mkdir(parents=True, exist_ok=True)
     if shutil.which("7z"):
-        cmd = ["7z", "x", "-y", f"-o{out_dir}", str(archive)]
+        cmd = ["7z", "x", "-y", "-x!*.ovr", f"-o{out_dir}", str(archive)]
     elif shutil.which("unzip"):
-        cmd = ["unzip", "-o", "-q", str(archive), "-d", str(out_dir)]
+        cmd = ["unzip", "-o", "-q", str(archive), "-d", str(out_dir), "-x", "*.ovr"]
     else:
         raise RuntimeError("Install 7z (p7zip-full) or unzip to extract the DataStore archives")
     print(f"  extracting {archive.name}")
