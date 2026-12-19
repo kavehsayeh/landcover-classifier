@@ -1,24 +1,30 @@
 parks: [MORA, NOCA, OLYM]
 paths:
   raw: data/raw
+  interim: data/interim
   chips: data/chips
   crosswalk: data/crosswalk/vmi_class_crosswalk.csv
 imagery:
   source: naip_2009_2015_mosaic
-  bands: [red, green, blue, nir]
-  resolution_m: 1.0
+  bands: [red, green, blue, nir]  # check against the unpacked mosaic
 dem:
   source: 3dep_10m
 labels:
   source: nccn_vmi_2021
   resolution_m: 3.0
 chips:
-  size_px: 256
-  class_balanced_fraction: 0.33
+  size_px: 256              # at the imagery's native resolution
+  min_valid_fraction: 0.5   # labelled share a chip needs
+  max_nodata_fraction: 0.1  # empty imagery share a chip may have
+  keep_fraction: 0.33       # write a third of usable train/val chips (class-balanced for train)
+  test_keep_fraction: 1.0   # write every usable test chip, so the held-out park is scored in full
+  balance_power: 0.5
+  seed: 0
 split:
-  strategy: spatial_blocks
+  test_parks: [MORA]        # held out entirely: every Mount Rainier chip is test
+  block_m: 2560             # other parks split into train/val by spatial block
   val_fraction: 0.15
-  test_fraction: 0.15
+  test_fraction: 0.0        # no test blocks inside the training parks
 model:
   name: clay_v1_5
   extra_bands: [elevation]

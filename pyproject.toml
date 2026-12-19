@@ -9,6 +9,7 @@ description = "Natural land cover classifier for Pacific Northwest national park
 requires-python = ">=3.10"
 dependencies = [
     "numpy",
+    "dbfread",
     "rasterio",
     "pyyaml",
     "torch",
