@@ -44,7 +44,7 @@ def main() -> None:
     raw = ROOT / cfg["paths"]["raw"]
     interim = ROOT / cfg["paths"]["interim"]
     chip_dir = ROOT / cfg["paths"]["chips"]
-    # Load crosswalk dict - key=str (representing broad labels), value=MapUnit (custom class)
+    # Load crosswalk dict - key=str (original mapping unit code), value=MapUnit (custom class containing more data)
     units = load_crosswalk(ROOT / cfg["paths"]["crosswalk"]) 
     # Load chipping parameters
     chip_cfg = chipping.ChipConfig(**cfg["chips"], **cfg["split"])
