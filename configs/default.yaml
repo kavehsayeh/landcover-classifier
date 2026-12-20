@@ -26,9 +26,39 @@ split:
   val_fraction: 0.15
   test_fraction: 0.0        # no test blocks inside the training parks
 model:
-  name: clay_v1_5
-  extra_bands: [elevation]
+  name: clay                # clay | unet (baseline); pick per run with --model
+  terrain: [elevation, slope]  # terrain features fed to the head next to the imagery
+  pixel_size_m: 1.0         # imagery resolution, for the slope calculation
+  clay:
+    checkpoint: checkpoints/clay-v1.5.ckpt  # huggingface.co/made-with-clay/Clay, v1.5/clay-v1.5.ckpt
+    feature_layers: [6, 12, 18, 24]         # encoder blocks the head reads from
+    head_channels: 256
+  unet:
+    encoder: resnet34
+    encoder_weights: imagenet
 train:
   batch_size: 16
-  epochs: 20
-  lr: 1.0e-4
+  num_workers: 8
+  precision: bf16-mixed     # use 32-true on CPU or GPUs without bf16
+  seed: 0
+  weight_decay: 0.01
+  warmup_frac: 0.05
+  class_weight_power: 0.25  # loss weight ~ class frequency^-power; train chips are already rare-class biased
+  runs_dir: runs
+  # Stages, picked with --stage. The Clay plan is head, then one or two full fine tunes from it.
+  stages:
+    head:                   # encoder frozen, only the head trains (cheap)
+      epochs: 8
+      lr: 1.0e-3
+      freeze_encoder: true
+    full:                   # whole model, started from the head run (--init-from)
+      epochs: 6
+      lr: 2.0e-4
+      encoder_lr_mult: 0.1  # encoder lr = lr * this
+      freeze_encoder: false
+      unfreeze_last_n: null # e.g. 8 to train only the encoder's last 8 blocks
+    baseline:               # UNet trained end to end
+      epochs: 25
+      lr: 1.0e-3
+      encoder_lr_mult: 1.0
+      freeze_encoder: false

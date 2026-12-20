@@ -1,0 +1,152 @@
+import csv
+
+import numpy as np
+import pytest
+import torch
+
+from landcover.classes import CLASSES, IGNORE_INDEX
+from landcover.data.dataset import (
+    ChipDataset,
+    ChipDatasetConfig,
+    class_weights,
+    metadata_vectors,
+    random_dihedral,
+    slope_degrees,
+)
+from landcover.models.clay import ClaySegmenter, load_clay_encoder
+from landcover.models.clay_encoder import Encoder
+from landcover.training.metrics import scores_from_confusion, update_confusion
+from landcover.training.task import SegmentationTask
+
+TINY_CLAY = {"patch_size": 8, "dim": 64, "depth": 4, "heads": 2, "dim_head": 32, "mlp_ratio": 2.0}
+WAVES = [0.65, 0.56, 0.48, 0.842]
+
+
+def _make_chips(root, n_train=6, n_val=3, size=64):
+    rng = np.random.default_rng(0)
+    rows = []
+    for split, n in (("train", n_train), ("val", n_val)):
+        for i in range(n):
+            label = rng.integers(0, len(CLASSES), (size, size)).astype(np.uint8)
+            label[:4] = IGNORE_INDEX
+            path = root / split / f"NOCA_{i:06d}_000000.npz"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            np.savez_compressed(
+                path, image=rng.integers(1, 255, (4, size, size)).astype(np.uint8),
+                dem=(1000 + rng.random((size, size)) * 50).astype(np.float32), label=label,
+                wetland=np.zeros((size, size), np.uint8))
+            counts = np.bincount(label[label != IGNORE_INDEX], minlength=len(CLASSES))
+            rows.append({"chip_id": path.stem, "park": "NOCA", "split": split,
+                         "path": f"{split}/{path.name}",
+                         **{f"n_{k}": int(c) for k, c in enumerate(counts)}})
+    with open(root / "index.csv", "w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    return root
+
+
+def _batch(ds, n=2):
+    return torch.utils.data.default_collate([ds[i] for i in range(n)])
+
+
+def test_dataset_item_shapes(tmp_path):
+    ds = ChipDataset(_make_chips(tmp_path), "train")
+    item = ds[0]
+    assert len(ds) == 6
+    assert item["image"].shape == (4, 64, 64) and item["image"].dtype == torch.float32
+    assert item["terrain"].shape == (2, 64, 64)
+    assert item["label"].dtype == torch.int64 and item["label"][0, 0] == IGNORE_INDEX
+    assert item["time"].shape == (4,) and item["latlon"].shape == (4,)
+    assert ds.wavelengths == WAVES
+
+
+def test_dataset_terrain_choice_and_limit(tmp_path):
+    ds = ChipDataset(_make_chips(tmp_path), "train", ChipDatasetConfig(terrain=("elevation",)),
+                     limit=2)
+    assert len(ds) == 2 and ds[0]["terrain"].shape == (1, 64, 64)
+
+
+def test_slope_of_a_plane():
+    y, x = np.mgrid[0:10, 0:10].astype(np.float32)
+    assert np.allclose(slope_degrees(x * 1.0, 1.0), 45.0)  # rises 1 m per 1 m pixel
+    assert np.allclose(slope_degrees(y * 0.0, 1.0), 0.0)
+
+
+def test_dihedral_keeps_arrays_aligned():
+    rng = np.random.default_rng(3)
+    a = np.arange(16).reshape(1, 4, 4)
+    for _ in range(8):
+        img, lab = random_dihedral(rng, a, a[0].copy())
+        assert np.array_equal(img[0], lab)
+
+
+def test_metadata_vectors_are_unit_circles():
+    time, latlon = metadata_vectors("MORA", ChipDatasetConfig())
+    assert np.allclose(time[0] ** 2 + time[1] ** 2, 1) and np.allclose(latlon[2] ** 2 + latlon[3] ** 2, 1)
+
+
+def test_class_weights_favour_rare_classes():
+    w = class_weights(np.array([900.0, 90.0, 10.0, 0.0]), power=0.5)
+    assert w[0] < w[1] < w[2] and w[3] == 0
+    assert np.isclose((w * np.array([0.9, 0.09, 0.01, 0])).sum(), 1.0)
+    assert np.allclose(class_weights(np.array([5.0, 1.0]), power=0.0), 1.0)
+
+
+def test_scores_from_confusion():
+    cm = torch.zeros(3, 3, dtype=torch.long)
+    target = torch.tensor([0, 0, 1, 1, IGNORE_INDEX])
+    preds = torch.tensor([0, 1, 1, 1, 2])
+    update_confusion(cm, preds, target)
+    assert cm.tolist() == [[1, 1, 0], [0, 2, 0], [0, 0, 0]]
+    s = scores_from_confusion(cm, ("a", "b", "c"))
+    assert s["overall_accuracy"] == pytest.approx(0.75)
+    assert s["per_class"]["a"]["iou"] == pytest.approx(0.5)
+    assert s["per_class"]["b"]["iou"] == pytest.approx(2 / 3)
+    assert s["miou"] == pytest.approx((0.5 + 2 / 3) / 2)  # class c absent, left out of the mean
+
+
+def test_clay_segmenter_forward_and_freezing(tmp_path):
+    ds = ChipDataset(_make_chips(tmp_path), "train")
+    model = ClaySegmenter(len(CLASSES), WAVES, n_terrain=2, feature_layers=(2, 4),
+                          head_channels=64, encoder_kwargs=TINY_CLAY)
+    out = model(_batch(ds))
+    assert out.shape == (2, len(CLASSES), 64, 64)
+    model.set_encoder_trainable(False)
+    assert not model.encoder_parameters() and model.head_parameters()
+    model.set_encoder_trainable(True, last_n_blocks=1)
+    trainable = {n for n, p in model.encoder.named_parameters() if p.requires_grad}
+    assert trainable and all(n.startswith(("transformer.layers.3.", "transformer.norm."))
+                             for n in trainable)
+
+
+def test_clay_checkpoint_loading(tmp_path):
+    src = Encoder(**TINY_CLAY)
+    state = {f"model.encoder.{k}": v for k, v in src.state_dict().items()}
+    state["model.decoder.dummy"] = torch.zeros(1)
+    torch.save({"state_dict": state}, tmp_path / "clay.ckpt")
+    dst = Encoder(**TINY_CLAY)
+    load_clay_encoder(dst, tmp_path / "clay.ckpt")
+    assert torch.equal(dst.cls_token, src.cls_token)
+    torch.save({"state_dict": {"model.decoder.x": torch.zeros(1)}}, tmp_path / "bad.ckpt")
+    with pytest.raises(ValueError):
+        load_clay_encoder(dst, tmp_path / "bad.ckpt")
+
+
+@pytest.mark.parametrize("model_name,options", [
+    ("unet", {"encoder": "resnet18", "encoder_weights": None}),
+    ("clay", {"feature_layers": [2, 4], "head_channels": 64, "encoder_kwargs": TINY_CLAY}),
+])
+def test_training_runs_end_to_end(tmp_path, model_name, options):
+    import lightning as L
+    ds = ChipDataset(_make_chips(tmp_path), "train")
+    task = SegmentationTask(model_name, len(CLASSES), WAVES, 2, options, lr=1e-2,
+                            freeze_encoder=model_name == "clay", warmup_frac=0.0)
+    loader = torch.utils.data.DataLoader(ds, batch_size=2)
+    val = torch.utils.data.DataLoader(ChipDataset(tmp_path, "val"), batch_size=2)
+    trainer = L.Trainer(max_steps=6, accelerator="cpu", logger=False, enable_checkpointing=False,
+                        enable_progress_bar=False, num_sanity_val_steps=0)
+    trainer.fit(task, loader, val)
+    assert task.last_scores is not None and 0 <= task.last_scores["miou"] <= 1
+    if model_name == "clay":  # frozen encoder must not have changed
+        assert not any(p.requires_grad for p in task.model.encoder.parameters())

@@ -1,0 +1,99 @@
+"""Train a land cover segmentation model on the prepared chips.
+
+The Clay plan runs in two stages, then the UNet baseline once:
+  python scripts/train.py --model clay --stage head
+  python scripts/train.py --model clay --stage full --init-from runs/clay_head/checkpoints/best.ckpt
+  python scripts/train.py --model unet --stage baseline
+
+Stage settings (epochs, learning rate, what is frozen) live under train.stages in the config.
+Each run writes to runs/<name>/: the resolved config, CSV metrics, and best/last checkpoints
+(best = highest val mIoU). Score the held-out park afterwards with scripts/evaluate.py.
+
+Quick check that everything runs, on a handful of chips (CPU is fine for the UNet):
+  python scripts/train.py --model unet --stage baseline --limit 64 --max-steps 5 \
+      --precision 32-true --workers 0
+"""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+import lightning as L
+import yaml
+from lightning.pytorch.callbacks import LearningRateMonitor, ModelCheckpoint
+from lightning.pytorch.loggers import CSVLogger
+
+from landcover.models import MODELS
+from landcover.training.runner import make_dataset, make_loader, make_task, stage_settings
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--config", type=Path, default=ROOT / "configs" / "default.yaml")
+    parser.add_argument("--model", choices=MODELS, help="Default: model.name in the config")
+    parser.add_argument("--stage", required=True, help="A key of train.stages (head, full, baseline)")
+    parser.add_argument("--init-from", help="Checkpoint of an earlier run to start from")
+    parser.add_argument("--name", help="Run name (default: <model>_<stage>)")
+    parser.add_argument("--epochs", type=int, help="Override the stage's epoch count")
+    parser.add_argument("--batch-size", type=int)
+    parser.add_argument("--workers", type=int)
+    parser.add_argument("--precision", help="e.g. bf16-mixed, 16-mixed, 32-true")
+    parser.add_argument("--limit", type=int, help="Use only this many train (and val) chips")
+    parser.add_argument("--max-steps", type=int, default=-1, help="Stop after this many steps")
+    args = parser.parse_args()
+
+    cfg = yaml.safe_load(args.config.read_text())
+    model_name = args.model or cfg["model"]["name"]
+    settings = stage_settings(cfg, args.stage)
+    if args.epochs:
+        cfg["train"]["stages"][args.stage]["epochs"] = settings["epochs"] = args.epochs
+    if args.batch_size:
+        cfg["train"]["batch_size"] = args.batch_size
+    if args.workers is not None:
+        cfg["train"]["num_workers"] = args.workers
+    if args.precision:
+        cfg["train"]["precision"] = args.precision
+    name = args.name or f"{model_name}_{args.stage}"
+    run_dir = ROOT / cfg["train"].get("runs_dir", "runs") / name
+    run_dir.mkdir(parents=True, exist_ok=True)
+
+    L.seed_everything(cfg["train"].get("seed", 0), workers=True)
+    train_ds = make_dataset(cfg, ROOT, "train", augment=True, limit=args.limit)
+    val_ds = make_dataset(cfg, ROOT, "val", limit=args.limit)
+    if not len(train_ds) or not len(val_ds):
+        raise SystemExit(f"No train or val chips in {ROOT / cfg['paths']['chips']}/index.csv. "
+                         "Run scripts/prepare_data.py for NOCA or OLYM first.")
+    print(f"{name}: {len(train_ds)} train chips, {len(val_ds)} val chips")
+    task = make_task(cfg, ROOT, model_name, args.stage, train_ds, init_from=args.init_from)
+    trainable = sum(p.numel() for p in task.parameters() if p.requires_grad)
+    print(f"Trainable parameters: {trainable / 1e6:.1f} M")
+
+    record = {"model_name": model_name, "stage": args.stage, "init_from": args.init_from,
+              "config": cfg}
+    (run_dir / "run.yaml").write_text(yaml.safe_dump(record, sort_keys=False))
+
+    trainer = L.Trainer(
+        default_root_dir=run_dir,
+        max_epochs=int(settings["epochs"]),
+        max_steps=args.max_steps,
+        precision=cfg["train"].get("precision", "bf16-mixed"),
+        logger=CSVLogger(run_dir, name="logs"),
+        callbacks=[
+            ModelCheckpoint(dirpath=run_dir / "checkpoints", filename="best", monitor="val/miou",
+                            mode="max", save_last=True),
+            LearningRateMonitor(logging_interval="step"),
+        ],
+        log_every_n_steps=20,
+    )
+    trainer.fit(task, make_loader(train_ds, cfg, shuffle=True),
+                make_loader(val_ds, cfg, shuffle=False))
+    print(f"Best val mIoU {trainer.checkpoint_callback.best_model_score}: "
+          f"{trainer.checkpoint_callback.best_model_path}")
+
+
+if __name__ == "__main__":
+    main()
