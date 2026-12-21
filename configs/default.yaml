@@ -6,7 +6,7 @@ paths:
   crosswalk: data/crosswalk/vmi_class_crosswalk.csv
 imagery:
   source: naip_2009_2015_mosaic
-  bands: [red, green, blue, nir]  # confirmed 2026-12-21 on the NOCA mosaic (colorinterp R,G,B + undefined; band 4 brightest over forest)
+  bands: [red, green, blue, nir]  # confirmed 2026-12-21 on the NOCA and MORA mosaics (colorinterp R,G,B + undefined = NIR)
 dem:
   source: 3dep_10m
 labels:
