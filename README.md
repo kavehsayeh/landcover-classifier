@@ -74,7 +74,7 @@ Mosaic sizes: Mount Rainier 10.6 GB, North Cascades 21.2 GB and Olympic 38.1 GB.
 
 ## Training
 
-The Clay encoder is vendored in `src/landcover/models/clay_encoder.py` (Apache-2.0, from the Clay Foundation repo), because the `claymodel` package on PyPI pins an old torch. Download the v1.5 weights (about 1.2 GB) once:
+The Clay encoder is vendored in `src/landcover/models/clay_encoder.py` (Apache-2.0, from the Clay Foundation repo), because the `claymodel` package on PyPI pins an old torch. Download the v1.5 weights (5.16 GB, of which the encoder used here is about 1.25 GB) once:
 
 ```bash
 mkdir -p checkpoints
