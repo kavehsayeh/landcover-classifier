@@ -90,6 +90,10 @@ python scripts/train.py --model clay --stage head
 python scripts/train.py --model clay --stage full --init-from runs/clay_head/checkpoints/best.ckpt
 # 3. UNet baseline (ResNet-34, ImageNet weights) trained end to end
 python scripts/train.py --model unet --stage baseline
+# 4. Head baseline: Clay's own example head on the same frozen encoder
+python scripts/train.py --model clay_example --stage head
+# Optional: our head without terrain, to separate the head design from the terrain input
+python scripts/train.py --model clay --stage head --terrain --name clay_head_no_terrain
 
 # Score any run on the held-out park (Mount Rainier)
 python scripts/evaluate.py runs/clay_full/checkpoints/best.ckpt
@@ -99,6 +103,7 @@ python scripts/evaluate.py runs/clay_full/checkpoints/best.ckpt
 |---|---|
 | Inputs | 4 NAIP bands, standardised with Clay's NAIP statistics; elevation and slope from the DEM |
 | Clay model | Clay v1.5 encoder (8 px patches, 24 blocks). The head reads blocks 6, 12, 18 and 24, upsamples to full resolution, and fuses a small conv stem over the bands plus terrain. Terrain enters the head, not the encoder, because Clay's patch embedding expects wavelengths. |
+| Head baseline | `clay_example`: the head from Clay's own segmentation example (last block only, two 3x3 convs, PixelShuffle x8, no terrain, about 26 M parameters), trained with the same frozen encoder, chips, loss and epochs as stage 1 |
 | Clay metadata | One lat/lon per park and a fixed mid-July stamp, since the mosaics mix years and chips don't store coordinates |
 | Loss | Cross entropy, ignoring 255, with class weights proportional to frequency^-0.5, capped at 10x (`class_weight_power`) |
 | Augmentation | Random flips and 90 degree rotations |

@@ -26,13 +26,15 @@ split:
   val_fraction: 0.15
   test_fraction: 0.0        # no test blocks inside the training parks
 model:
-  name: clay                # clay | unet (baseline); pick per run with --model
+  name: clay                # clay | clay_example | unet; pick per run with --model
   terrain: [elevation, slope]  # terrain features fed to the head next to the imagery
   pixel_size_m: 1.0         # imagery resolution, for the slope calculation
   clay:
     checkpoint: checkpoints/clay-v1.5.ckpt  # huggingface.co/made-with-clay/Clay, v1.5/clay-v1.5.ckpt
     feature_layers: [6, 12, 18, 24]         # encoder blocks the head reads from
     head_channels: 256
+  clay_example:             # Clay's own example head (last block only, no terrain), a baseline
+    checkpoint: checkpoints/clay-v1.5.ckpt
   unet:
     encoder: resnet34
     encoder_weights: imagenet

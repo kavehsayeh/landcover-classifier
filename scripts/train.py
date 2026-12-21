@@ -5,6 +5,10 @@ The Clay plan runs in two stages, then the UNet baseline once:
   python scripts/train.py --model clay --stage full --init-from runs/clay_head/checkpoints/best.ckpt
   python scripts/train.py --model unet --stage baseline
 
+Head comparison, all on the frozen encoder (same chips, loss and epochs as the head stage):
+  python scripts/train.py --model clay_example --stage head     # Clay's own example head
+  python scripts/train.py --model clay --stage head --terrain --name clay_head_no_terrain
+
 Stage settings (epochs, learning rate, what is frozen) live under train.stages in the config.
 Each run writes to runs/<name>/: the resolved config, CSV metrics, and best/last checkpoints
 (best = highest val mIoU). Score the held-out park afterwards with scripts/evaluate.py.
@@ -38,6 +42,8 @@ def main() -> None:
     parser.add_argument("--stage", required=True, help="A key of train.stages (head, full, baseline)")
     parser.add_argument("--init-from", help="Checkpoint of an earlier run to start from")
     parser.add_argument("--name", help="Run name (default: <model>_<stage>)")
+    parser.add_argument("--terrain", nargs="*", choices=["elevation", "slope"],
+                        help="Override model.terrain; give no values for imagery only")
     parser.add_argument("--epochs", type=int, help="Override the stage's epoch count")
     parser.add_argument("--batch-size", type=int)
     parser.add_argument("--workers", type=int)
@@ -57,6 +63,11 @@ def main() -> None:
         cfg["train"]["num_workers"] = args.workers
     if args.precision:
         cfg["train"]["precision"] = args.precision
+    if args.terrain is not None:
+        cfg["model"]["terrain"] = list(args.terrain)
+    if model_name == "clay_example" and cfg["model"].get("terrain"):
+        print("clay_example takes no terrain input; ignoring model.terrain")
+        cfg["model"]["terrain"] = []
     name = args.name or f"{model_name}_{args.stage}"
     run_dir = ROOT / cfg["train"].get("runs_dir", "runs") / name
     run_dir.mkdir(parents=True, exist_ok=True)

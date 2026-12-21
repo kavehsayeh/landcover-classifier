@@ -49,7 +49,7 @@ def make_task(cfg: dict, root: Path, model_name: str, stage: str, train_ds: Chip
               init_from: str | None = None) -> SegmentationTask:
     settings = stage_settings(cfg, stage)
     options = dict(cfg["model"].get(model_name) or {})
-    if model_name == "clay" and options.get("checkpoint"):
+    if model_name.startswith("clay") and options.get("checkpoint"):
         if init_from:
             options["checkpoint"] = None  # weights come from the earlier run instead
         else:

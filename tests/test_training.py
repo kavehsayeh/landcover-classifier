@@ -120,6 +120,28 @@ def test_clay_segmenter_forward_and_freezing(tmp_path):
                              for n in trainable)
 
 
+def test_clay_example_head(tmp_path):
+    ds = ChipDataset(_make_chips(tmp_path), "train", ChipDatasetConfig(terrain=()))
+    model = ClaySegmenter(len(CLASSES), WAVES, n_terrain=0, head="clay_example",
+                          encoder_kwargs=TINY_CLAY)
+    assert model.feature_layers == (TINY_CLAY["depth"],)
+    model.set_encoder_trainable(False)
+    assert model(_batch(ds)).shape == (2, len(CLASSES), 64, 64)
+    # Full-size head matches Clay's example: 1024 -> 512 -> 512 -> 64*8*8, then 64 -> classes
+    big = ClaySegmenter(len(CLASSES), WAVES, n_terrain=0, head="clay_example",
+                        encoder_kwargs={**TINY_CLAY, "dim": 1024, "depth": 1, "heads": 1})
+    n_head = sum(p.numel() for p in big.head_parameters())
+    assert 25e6 < n_head < 27e6
+
+
+def test_fusion_head_without_terrain(tmp_path):
+    ds = ChipDataset(_make_chips(tmp_path), "train", ChipDatasetConfig(terrain=()))
+    assert ds[0]["terrain"].shape == (0, 64, 64)
+    model = ClaySegmenter(len(CLASSES), WAVES, n_terrain=0, feature_layers=(2, 4),
+                          head_channels=64, encoder_kwargs=TINY_CLAY)
+    assert model(_batch(ds)).shape == (2, len(CLASSES), 64, 64)
+
+
 def test_clay_checkpoint_loading(tmp_path):
     src = Encoder(**TINY_CLAY)
     state = {f"model.encoder.{k}": v for k, v in src.state_dict().items()}
@@ -136,17 +158,18 @@ def test_clay_checkpoint_loading(tmp_path):
 @pytest.mark.parametrize("model_name,options", [
     ("unet", {"encoder": "resnet18", "encoder_weights": None}),
     ("clay", {"feature_layers": [2, 4], "head_channels": 64, "encoder_kwargs": TINY_CLAY}),
+    ("clay_example", {"encoder_kwargs": TINY_CLAY}),
 ])
 def test_training_runs_end_to_end(tmp_path, model_name, options):
     import lightning as L
     ds = ChipDataset(_make_chips(tmp_path), "train")
     task = SegmentationTask(model_name, len(CLASSES), WAVES, 2, options, lr=1e-2,
-                            freeze_encoder=model_name == "clay", warmup_frac=0.0)
+                            freeze_encoder=model_name.startswith("clay"), warmup_frac=0.0)
     loader = torch.utils.data.DataLoader(ds, batch_size=2)
     val = torch.utils.data.DataLoader(ChipDataset(tmp_path, "val"), batch_size=2)
     trainer = L.Trainer(max_steps=6, accelerator="cpu", logger=False, enable_checkpointing=False,
                         enable_progress_bar=False, num_sanity_val_steps=0)
     trainer.fit(task, loader, val)
     assert task.last_scores is not None and 0 <= task.last_scores["miou"] <= 1
-    if model_name == "clay":  # frozen encoder must not have changed
+    if model_name.startswith("clay"):  # frozen encoder must not have changed
         assert not any(p.requires_grad for p in task.model.encoder.parameters())
