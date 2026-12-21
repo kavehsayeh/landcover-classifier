@@ -10,6 +10,8 @@ parks:
     name: North Cascades National Park Service Complex
     vegmap: {reference: 2285193, file_id: 663093, filename: nocavegmap.zip, size: 63986858}
     imagery: {reference: 2285194, file_id: 660869, filename: nocaortho.zip, size: 21184453533}
+  # OLYM's imagery zip is corrupt on the DataStore: the Deflate64 stream for the .tif breaks
+  # about 3.19 GB into the 31.8 GB image (checked 2026-12-20). Kept here in case it is replaced.
   OLYM:
     name: Olympic National Park
     vegmap: {reference: 2285185, file_id: 663073, filename: olymvegmap.zip, size: 70200110}
