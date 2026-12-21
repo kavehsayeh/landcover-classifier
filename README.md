@@ -98,7 +98,7 @@ python scripts/evaluate.py runs/clay_full/checkpoints/best.ckpt
 | Inputs | 4 NAIP bands, standardised with Clay's NAIP statistics; elevation and slope from the DEM |
 | Clay model | Clay v1.5 encoder (8 px patches, 24 blocks). The head reads blocks 6, 12, 18 and 24, upsamples to full resolution, and fuses a small conv stem over the bands plus terrain. Terrain enters the head, not the encoder, because Clay's patch embedding expects wavelengths. |
 | Clay metadata | One lat/lon per park and a fixed mid-July stamp, since the mosaics mix years and chips don't store coordinates |
-| Loss | Cross entropy, ignoring 255, with mild class weights (`class_weight_power`) |
+| Loss | Cross entropy, ignoring 255, with class weights proportional to frequency^-0.5, capped at 10x (`class_weight_power`) |
 | Augmentation | Random flips and 90 degree rotations |
 | Schedule | AdamW, linear warmup then cosine; bf16 mixed precision |
 | Checkpoints | `runs/<model>_<stage>/checkpoints/best.ckpt` (best val mIoU) and `last.ckpt`; metrics in `runs/<run>/logs/` as CSV |

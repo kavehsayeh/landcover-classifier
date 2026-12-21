@@ -43,7 +43,8 @@ train:
   seed: 0
   weight_decay: 0.01
   warmup_frac: 0.05
-  class_weight_power: 0.25  # loss weight ~ class frequency^-power; train chips are already rare-class biased
+  class_weight_power: 0.5   # loss weight ~ class frequency^-power (capped at 10x); with keep_fraction 1.0
+                            # the chips are no longer rare-class sampled, so the loss does the balancing
   runs_dir: runs
   # Stages, picked with --stage. The Clay plan is head, then one or two full fine tunes from it.
   stages:
