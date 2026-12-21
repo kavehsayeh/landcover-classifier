@@ -71,3 +71,48 @@ Each `.npz` holds `image` (bands x 256 x 256, uint8), `dem` (metres, float32), `
 Mosaic sizes: Mount Rainier 10.6 GB, North Cascades 21.2 GB and Olympic 38.1 GB. If a download drops, the script resumes it from where it stopped, retrying with backoff; rerunning the script also picks up a leftover `.part` file. Mount Rainier is the smallest download, so it's a good first run, but all of its chips go to test. Training uses North Cascades.
 
 **Olympic is not used.** The DataStore copy of `olymortho.zip` is corrupt: the image `a17_olym_naipmerge_shadow_matched.tif` stops decompressing about 3.19 GB into its 31.8 GB, with both 7-Zip and unzip, and the server's own copy breaks at the same spot. Its entry is still in `configs/sources.yaml` in case NPS replaces the file.
+
+## Training
+
+The Clay encoder is vendored in `src/landcover/models/clay_encoder.py` (Apache-2.0, from the Clay Foundation repo), because the `claymodel` package on PyPI pins an old torch. Download the v1.5 weights (about 1.2 GB) once:
+
+```bash
+mkdir -p checkpoints
+wget -O checkpoints/clay-v1.5.ckpt https://huggingface.co/made-with-clay/Clay/resolve/main/v1.5/clay-v1.5.ckpt
+```
+
+Then train in stages. Settings for each stage live under `train.stages` in `configs/default.yaml`.
+
+```bash
+# 1. Clay, encoder frozen: only the head trains (cheap)
+python scripts/train.py --model clay --stage head
+# 2. Clay, full fine tune starting from stage 1 (encoder at a tenth of the head's learning rate)
+python scripts/train.py --model clay --stage full --init-from runs/clay_head/checkpoints/best.ckpt
+# 3. UNet baseline (ResNet-34, ImageNet weights) trained end to end
+python scripts/train.py --model unet --stage baseline
+# 4. Head baseline: Clay's own example head on the same frozen encoder
+python scripts/train.py --model clay_example --stage head
+# Optional: our head without terrain, to separate the head design from the terrain input
+python scripts/train.py --model clay --stage head --terrain --name clay_head_no_terrain
+
+# Score any run on the held-out park (Mount Rainier)
+python scripts/evaluate.py runs/clay_full/checkpoints/best.ckpt
+```
+
+| Piece | Choice |
+|---|---|
+| Inputs | 4 NAIP bands, standardised with Clay's NAIP statistics; elevation and slope from the DEM |
+| Clay model | Clay v1.5 encoder (8 px patches, 24 blocks). The head reads blocks 6, 12, 18 and 24, upsamples to full resolution, and fuses a small conv stem over the bands plus terrain. Terrain enters the head, not the encoder, because Clay's patch embedding expects wavelengths. |
+| Head baseline | `clay_example`: the head from Clay's own segmentation example (last block only, two 3x3 convs, PixelShuffle x8, no terrain, about 26 M parameters), trained with the same frozen encoder, chips, loss and epochs as stage 1 |
+| Clay metadata | One lat/lon per park and a fixed mid-July stamp, since the mosaics mix years and chips don't store coordinates |
+| Loss | Cross entropy, ignoring 255, with class weights proportional to frequency^-0.5, capped at 10x (`class_weight_power`) |
+| Augmentation | Random flips and 90 degree rotations |
+| Schedule | AdamW, linear warmup then cosine; bf16 mixed precision |
+| Checkpoints | `runs/<model>_<stage>/checkpoints/best.ckpt` (best val mIoU) and `last.ckpt`; metrics in `runs/<run>/logs/` as CSV |
+| Evaluation | Overall accuracy, mIoU, macro F1, per-class IoU/precision/recall and the confusion matrix, saved as `runs/<run>/eval_<split>.json` |
+
+For a quick check that everything runs on your machine before renting a GPU, train the UNet for a few steps on CPU:
+
+```bash
+python scripts/train.py --model unet --stage baseline --limit 64 --max-steps 5 --precision 32-true --workers 0
+```

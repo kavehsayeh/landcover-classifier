@@ -6,7 +6,7 @@ paths:
   crosswalk: data/crosswalk/vmi_class_crosswalk.csv
 imagery:
   source: naip_2009_2015_mosaic
-  bands: [red, green, blue, nir]  # check against the unpacked mosaic
+  bands: [red, green, blue, nir]  # confirmed 2026-12-21 on the NOCA and MORA mosaics (colorinterp R,G,B + undefined = NIR)
 dem:
   source: 3dep_10m
 labels:
@@ -26,9 +26,42 @@ split:
   val_fraction: 0.15
   test_fraction: 0.0        # no test blocks inside the training parks
 model:
-  name: clay_v1_5
-  extra_bands: [elevation]
+  name: clay                # clay | clay_example | unet; pick per run with --model
+  terrain: [elevation, slope]  # terrain features fed to the head next to the imagery
+  pixel_size_m: 1.0         # imagery resolution, for the slope calculation
+  clay:
+    checkpoint: checkpoints/clay-v1.5.ckpt  # huggingface.co/made-with-clay/Clay, v1.5/clay-v1.5.ckpt
+    feature_layers: [6, 12, 18, 24]         # encoder blocks the head reads from
+    head_channels: 256
+  clay_example:             # Clay's own example head (last block only, no terrain), a baseline
+    checkpoint: checkpoints/clay-v1.5.ckpt
+  unet:
+    encoder: resnet34
+    encoder_weights: imagenet
 train:
   batch_size: 16
-  epochs: 20
-  lr: 1.0e-4
+  num_workers: 8
+  precision: bf16-mixed     # use 32-true on CPU or GPUs without bf16
+  seed: 0
+  weight_decay: 0.01
+  warmup_frac: 0.05
+  class_weight_power: 0.5   # loss weight ~ class frequency^-power (capped at 10x); with keep_fraction 1.0
+                            # the chips are no longer rare-class sampled, so the loss does the balancing
+  runs_dir: runs
+  # Stages, picked with --stage. The Clay plan is head, then one or two full fine tunes from it.
+  stages:
+    head:                   # encoder frozen, only the head trains (cheap)
+      epochs: 8
+      lr: 1.0e-3
+      freeze_encoder: true
+    full:                   # whole model, started from the head run (--init-from)
+      epochs: 6
+      lr: 2.0e-4
+      encoder_lr_mult: 0.1  # encoder lr = lr * this
+      freeze_encoder: false
+      unfreeze_last_n: null # e.g. 8 to train only the encoder's last 8 blocks
+    baseline:               # UNet trained end to end
+      epochs: 25
+      lr: 1.0e-3
+      encoder_lr_mult: 1.0
+      freeze_encoder: false
