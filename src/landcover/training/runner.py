@@ -18,6 +18,7 @@ def dataset_config(cfg: dict) -> ChipDatasetConfig:
         bands=tuple(cfg["imagery"]["bands"]),
         terrain=tuple(cfg["model"].get("terrain", [])),
         pixel_size_m=float(cfg["model"].get("pixel_size_m", 1.0)),
+        elevation_max_m=cfg["model"].get("elevation_max_m"),  # absent in runs made before the cap
     )
 
 

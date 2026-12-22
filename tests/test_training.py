@@ -12,6 +12,7 @@ from landcover.data.dataset import (
     metadata_vectors,
     random_dihedral,
     slope_degrees,
+    terrain_features,
 )
 from landcover.models.clay import ClaySegmenter, load_clay_encoder
 from landcover.models.clay_encoder import Encoder
@@ -71,6 +72,17 @@ def test_slope_of_a_plane():
     y, x = np.mgrid[0:10, 0:10].astype(np.float32)
     assert np.allclose(slope_degrees(x * 1.0, 1.0), 45.0)  # rises 1 m per 1 m pixel
     assert np.allclose(slope_degrees(y * 0.0, 1.0), 0.0)
+
+
+def test_elevation_cap():
+    dem = np.array([[1200.0, 2800.0, 4390.0]] * 3, np.float32)
+    free = terrain_features(dem, ChipDatasetConfig(terrain=("elevation",)))
+    capped = terrain_features(dem, ChipDatasetConfig(terrain=("elevation",), elevation_max_m=2800))
+    assert np.allclose(free[0, 0], [0.0, 2.0, 3.9875])
+    assert np.allclose(capped[0, 0], [0.0, 2.0, 2.0])
+    # Slope still comes from the real elevations
+    steep = terrain_features(dem, ChipDatasetConfig(terrain=("slope",), elevation_max_m=2800))
+    assert steep[0, 0, 2] > 1.9
 
 
 def test_dihedral_keeps_arrays_aligned():
@@ -140,6 +152,17 @@ def test_fusion_head_without_terrain(tmp_path):
     model = ClaySegmenter(len(CLASSES), WAVES, n_terrain=0, feature_layers=(2, 4),
                           head_channels=64, encoder_kwargs=TINY_CLAY)
     assert model(_batch(ds)).shape == (2, len(CLASSES), 64, 64)
+
+
+def test_encoder_keeps_float32_residuals_under_autocast():
+    enc = Encoder(**TINY_CLAY)
+    seen = []
+    enc.transformer.layers[0][0].register_forward_pre_hook(lambda m, a: seen.append(a[0].dtype))
+    time, latlon = (torch.from_numpy(v)[None] for v in metadata_vectors("NOCA", ChipDatasetConfig()))
+    with torch.autocast("cpu", torch.bfloat16):
+        enc.forward_features(torch.randn(1, 4, 64, 64), time, latlon, torch.tensor(1.0),
+                             torch.tensor(WAVES), (4,))
+    assert seen == [torch.float32]
 
 
 def test_clay_checkpoint_loading(tmp_path):

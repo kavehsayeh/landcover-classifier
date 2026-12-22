@@ -10,8 +10,8 @@ Head comparison, all on the frozen encoder (same chips, loss and epochs as the h
   python scripts/train.py --model clay --stage head --terrain --name clay_head_no_terrain
 
 Stage settings (epochs, learning rate, what is frozen) live under train.stages in the config.
-Each run writes to runs/<name>/: the resolved config, CSV metrics, and best/last checkpoints
-(best = highest val mIoU). Score the held-out park afterwards with scripts/evaluate.py.
+Each run writes to runs/<name>/: the resolved config, CSV metrics, and the best checkpoint
+(highest val mIoU; weights only). Score the held-out park afterwards with scripts/evaluate.py.
 
 Quick check that everything runs, on a handful of chips (CPU is fine for the UNet):
   python scripts/train.py --model unet --stage baseline --limit 64 --max-steps 5 \
@@ -77,7 +77,7 @@ def main() -> None:
     val_ds = make_dataset(cfg, ROOT, "val", limit=args.limit)
     if not len(train_ds) or not len(val_ds):
         raise SystemExit(f"No train or val chips in {ROOT / cfg['paths']['chips']}/index.csv. "
-                         "Run scripts/prepare_data.py for NOCA or OLYM first.")
+                         "Run scripts/prepare_data.py for NOCA first.")
     print(f"{name}: {len(train_ds)} train chips, {len(val_ds)} val chips")
     task = make_task(cfg, ROOT, model_name, args.stage, train_ds, init_from=args.init_from)
     trainable = sum(p.numel() for p in task.parameters() if p.requires_grad)
@@ -95,7 +95,7 @@ def main() -> None:
         logger=CSVLogger(run_dir, name="logs"),
         callbacks=[
             ModelCheckpoint(dirpath=run_dir / "checkpoints", filename="best", monitor="val/miou",
-                            mode="max", save_last=True),
+                            mode="max", save_weights_only=True),
             LearningRateMonitor(logging_interval="step"),
         ],
         log_every_n_steps=20,

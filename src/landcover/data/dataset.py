@@ -51,6 +51,9 @@ class ChipDatasetConfig:
     pixel_size_m: float = 1.0  # imagery resolution, used for the slope calculation
     elevation_mean_m: float = 1200.0  # rough centre of the three parks' elevation range
     elevation_scale_m: float = 800.0
+    # Elevations above this are fed to the model as this value (None = no cap). Mount Rainier (test)
+    # reaches 4,390 m but training chips stop near 2,800 m, so higher inputs would be extrapolation.
+    elevation_max_m: float | None = None
     slope_scale_deg: float = 45.0
     # NAIP flights are mid-summer; the mosaics mix years and do not record the hour, so a fixed
     # mid-July, late-morning stamp is used for every chip.
@@ -97,7 +100,8 @@ def terrain_features(dem: np.ndarray, cfg: ChipDatasetConfig) -> np.ndarray:
     feats = []
     for name in cfg.terrain:
         if name == "elevation":
-            feats.append((dem - cfg.elevation_mean_m) / cfg.elevation_scale_m)
+            z = dem if cfg.elevation_max_m is None else np.minimum(dem, cfg.elevation_max_m)
+            feats.append((z - cfg.elevation_mean_m) / cfg.elevation_scale_m)
         elif name == "slope":
             feats.append(slope_degrees(dem, cfg.pixel_size_m) / cfg.slope_scale_deg)
         else:
