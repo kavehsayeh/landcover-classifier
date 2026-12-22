@@ -29,6 +29,7 @@ model:
   name: clay                # clay | clay_example | unet; pick per run with --model
   terrain: [elevation, slope]  # terrain features fed to the head next to the imagery
   pixel_size_m: 1.0         # imagery resolution, for the slope calculation
+  elevation_max_m: 2800     # cap the elevation input near the top of the training park (null = no cap)
   clay:
     checkpoint: checkpoints/clay-v1.5.ckpt  # huggingface.co/made-with-clay/Clay, v1.5/clay-v1.5.ckpt
     feature_layers: [6, 12, 18, 24]         # encoder blocks the head reads from

@@ -224,7 +224,9 @@ class Encoder(nn.Module):
         time_latlon = torch.hstack((time, latlon)).to(patches.device).detach()  # [B 8]
         pos_encoding = repeat(pos_encoding, "L D -> B L D", B=B)
         time_latlon = repeat(time_latlon, "B D -> B L D", L=L)
-        return patches + torch.cat((pos_encoding, time_latlon), dim=-1).to(patches.dtype)
+        # Not cast to patches.dtype: under bf16 autocast the sum must promote to float32, as in Clay's
+        # code, so the residual stream through all the blocks is kept in float32.
+        return patches + torch.cat((pos_encoding, time_latlon), dim=-1)
 
     def forward_features(self, pixels, time, latlon, gsd, waves, layers):
         """Run the encoder and return patch tokens after each block in `layers` (1-based).
