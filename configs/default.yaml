@@ -55,6 +55,15 @@ train:
       epochs: 8
       lr: 1.0e-3
       freeze_encoder: true
+    head_long:              # more training for a finished head run (--init-from), encoder still frozen
+      epochs: 21            # at most 3 cycles, about 3 h on an L40S (8.6 to 9 min an epoch)
+      cycle_epochs: 7       # each cycle is the head schedule again: warmup, then cosine to zero
+      min_gain: 0.003       # stop after a cycle that raises the best val mIoU by less than this
+                            # (epoch-to-epoch noise at a low learning rate is about 0.002)
+      max_hours: 3.5        # and don't start a cycle that would end later than this (slower GPU)
+      seed: 1               # a different chip order and flips from the first run's
+      lr: 1.0e-3
+      freeze_encoder: true
     full:                   # whole model, started from the head run (--init-from)
       epochs: 6
       lr: 2.0e-4
