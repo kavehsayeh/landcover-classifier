@@ -24,7 +24,7 @@ class SegmentationTask(L.LightningModule):
     freeze_encoder=True trains only the head (stage 1). With freeze_encoder=False the encoder
     trains too, at lr * encoder_lr_mult; unfreeze_last_n limits that to the encoder's last N blocks
     (Clay only). The learning rate warms up linearly for warmup_frac of the steps, then follows a
-    cosine to zero.
+    cosine to zero. With cycles > 1 that schedule repeats, each time over 1/cycles of the steps.
     """
 
     def __init__(self, model_name: str, num_classes: int, wavelengths: list[float],
@@ -32,7 +32,7 @@ class SegmentationTask(L.LightningModule):
                  encoder_lr_mult: float = 0.1, weight_decay: float = 0.01,
                  warmup_frac: float = 0.05, class_weights: list[float] | None = None,
                  freeze_encoder: bool = False, unfreeze_last_n: int | None = None,
-                 init_from: str | None = None):
+                 init_from: str | None = None, cycles: int = 1):
         super().__init__()
         self.save_hyperparameters()
         self.model = build_model(model_name, num_classes, wavelengths, n_terrain, model_options)
@@ -70,12 +70,15 @@ class SegmentationTask(L.LightningModule):
             groups.append({"params": enc, "lr": hp.lr * hp.encoder_lr_mult})
         optimizer = torch.optim.AdamW(groups, weight_decay=hp.weight_decay)
         total = max(1, int(self.trainer.estimated_stepping_batches))
-        warmup = int(total * hp.warmup_frac)
+        cycle = max(1, total // hp.cycles)
+        warmup = int(cycle * hp.warmup_frac)
 
         def schedule(step: int) -> float:
+            if step < cycle * hp.cycles:  # past the last cycle the rate stays at zero
+                step %= cycle
             if step < warmup:
                 return (step + 1) / warmup
-            progress = (step - warmup) / max(1, total - warmup)
+            progress = (step - warmup) / max(1, cycle - warmup)
             return 0.5 * (1 + math.cos(math.pi * min(1.0, progress)))
 
         scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, schedule)

@@ -94,6 +94,9 @@ python scripts/train.py --model unet --stage baseline
 python scripts/train.py --model clay_example --stage head
 # Optional: our head without terrain, to separate the head design from the terrain input
 python scripts/train.py --model clay --stage head --terrain --name clay_head_no_terrain
+# Optional: up to about 3 h more training for a finished head run, stopping early if it stalls
+python scripts/train.py --model clay --stage head_long --init-from runs/clay_head/checkpoints/best.ckpt
+python scripts/train.py --model clay_example --stage head_long --init-from runs/clay_example_head/checkpoints/best.ckpt
 
 # Score any run on the held-out park (Mount Rainier)
 python scripts/evaluate.py runs/clay_full/checkpoints/best.ckpt
@@ -107,7 +110,8 @@ python scripts/evaluate.py runs/clay_full/checkpoints/best.ckpt
 | Clay metadata | One lat/lon per park and a fixed mid-July stamp, since the mosaics mix years and chips don't store coordinates |
 | Loss | Cross entropy, ignoring 255, with class weights proportional to frequency^-0.5, capped at 10x (`class_weight_power`) |
 | Augmentation | Random flips and 90 degree rotations |
-| Schedule | AdamW, linear warmup then cosine; bf16 mixed precision |
+| Schedule | AdamW, linear warmup then cosine to zero; bf16 mixed precision |
+| Longer head runs | `head_long` starts from a finished run's best weights with a new optimizer and repeats the head schedule in cycles of 7 epochs, at most 3 cycles. Let b_k be the best val mIoU up to the end of cycle k, and b_0 the starting checkpoint's. Training stops once b_k - b_(k-1) < 0.003, or when another cycle would end after 3.5 h. Scores are compared only at cycle ends, because val mIoU drops when the learning rate restarts and recovers as it falls |
 | Checkpoints | `runs/<model>_<stage>/checkpoints/best.ckpt` (best val mIoU, weights only, so a run cannot be resumed from it); metrics in `runs/<run>/logs/` as CSV |
 | Evaluation | Overall accuracy, mIoU, macro F1, per-class IoU/precision/recall and the confusion matrix, saved as `runs/<run>/eval_<split>.json` |
 
