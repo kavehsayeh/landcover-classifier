@@ -12,6 +12,7 @@ dependencies = [
     "dbfread",
     "rasterio",
     "pyyaml",
+    "pillow",
     "torch",
     "einops",
     "lightning",
@@ -23,6 +24,9 @@ dev = ["pytest", "ruff"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"landcover.labeling" = ["*.html"]
 
 [tool.ruff]
 line-length = 100

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import torch
 from torch.utils.data import DataLoader
 
 from landcover.classes import CLASSES
@@ -74,3 +75,20 @@ def make_task(cfg: dict, root: Path, model_name: str, stage: str, train_ds: Chip
         unfreeze_last_n=settings.get("unfreeze_last_n"), init_from=init_from,
         cycles=int(settings["epochs"]) // int(settings.get("cycle_epochs") or settings["epochs"]),
     )
+
+
+def load_task(checkpoint: Path) -> SegmentationTask:
+    """Rebuild a trained task from its checkpoint, for scoring or prediction.
+
+    All weights are in the checkpoint, so the Clay file, the ImageNet weights and the earlier run
+    that training started from are not needed.
+    """
+    ckpt = torch.load(checkpoint, map_location="cpu", weights_only=False)
+    options = dict(ckpt["hyper_parameters"].get("model_options") or {})
+    options.pop("checkpoint", None)
+    if "encoder_weights" in options:
+        options["encoder_weights"] = None
+    task = SegmentationTask(**{**ckpt["hyper_parameters"], "model_options": options,
+                               "init_from": None})
+    task.load_state_dict(ckpt["state_dict"])
+    return task

@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Label land cover points</title>
+<style>
+/* Neutral greys throughout, so the page's own colours do not tint how the photos look. */
+:root{color-scheme:dark;--bg:#262626;--panel:#333;--line:#5a5a5a;--ink:#f4f4f4;--soft:#c4c4c4;--pick:#ffd43b}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:16px}
+button,input,select,textarea{font:inherit;color:inherit}
+button,select,.file{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:6px 14px;background:var(--panel);border:1px solid var(--line);border-radius:6px;cursor:pointer}
+button:hover,select:hover,.file:hover{border-color:var(--ink)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible,.file:focus-within{outline:3px solid var(--pick);outline-offset:2px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-bottom:12px}
+h1{font-size:22px;margin:0 auto 0 0}
+progress{width:100%;height:8px;accent-color:var(--pick);display:block;margin-bottom:16px}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.62fr) 310px;gap:16px;align-items:start}
+figure{margin:0}
+canvas{width:100%;aspect-ratio:1;display:block;background:#000;border-radius:4px}
+figcaption{color:var(--soft);font-size:14px;margin-top:6px}
+.tools{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-top:16px}
+.tools label{display:flex;align-items:center;gap:8px}
+#picks{display:grid;gap:6px}
+#picks button{justify-content:flex-start;gap:12px;align-items:center;text-align:left;width:100%}
+#picks button[aria-pressed=true]{background:var(--pick);border-color:var(--pick);color:#1c1c1c;font-weight:600}
+kbd{font:600 14px/1 ui-monospace,Consolas,monospace;border:1px solid currentColor;border-radius:4px;padding:4px 7px;opacity:.8}
+.gap{margin-top:8px}
+.nav{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:14px}
+.nav .wide{grid-column:1/3}
+textarea{width:100%;min-height:60px;margin-top:4px;padding:8px;background:var(--panel);border:1px solid var(--line);border-radius:6px;resize:vertical}
+.note{display:block;margin-top:14px}
+#msg{margin:0 0 12px;padding:10px 14px;background:var(--panel);border-left:4px solid var(--pick)}
+details{margin-top:20px;max-width:900px}
+summary{cursor:pointer;font-weight:600;padding:8px 0}
+dt{font-weight:600}dd{margin:0 0 8px;color:var(--soft)}
+a{color:var(--pick)}
+@media(max-width:1000px){main{grid-template-columns:minmax(0,1fr) minmax(0,.62fr)}.side{grid-column:1/3}#picks{grid-template-columns:repeat(2,minmax(0,1fr))}.gap{margin-top:0}}
+@media(max-width:600px){main{grid-template-columns:minmax(0,1fr)}.side{grid-column:auto}}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Label land cover points</h1>
+  <span id="count"></span>
+  <button id="save">Save labels to a file</button>
+  <label class="file" for="load">Load a saved file <input id="load" type="file" accept=".csv" style="position:absolute;opacity:0;width:1px;height:1px"></label>
+</header>
+<progress id="bar" value="0" max="1" aria-label="Points labelled"></progress>
+<p id="msg" role="status" hidden></p>
+<main>
+  <figure><canvas id="near"></canvas><figcaption>Close-up. The box is 10 m wide.</figcaption></figure>
+  <div>
+  <figure><canvas id="wide"></canvas><figcaption id="where"></figcaption></figure>
+  <div class="tools">
+    <button id="view"></button>
+    <button id="mark"></button>
+    <label for="zoom">Close-up width
+      <select id="zoom"><option value="40">40 m</option><option value="80" selected>80 m</option><option value="140">140 m</option></select></label>
+    <label for="light">Brightness <input id="light" type="range" min="0.6" max="3" step="0.1" value="1"></label>
+  </div>
+  </div>
+  <div class="side">
+    <div id="picks"></div>
+    <label class="note" for="note">Note (optional)<textarea id="note"></textarea></label>
+    <div class="nav">
+      <button id="prev">Back</button><button id="next">Forward</button>
+      <button id="todo" class="wide">Go to next unlabelled</button>
+    </div>
+  </div>
+</main>
+<details open>
+  <summary>How to decide</summary>
+  <p>Choose what covers most of the ground in the 10 m box. Judge it as part of its surroundings: a small gap between trees in a forest is still forest. If you can't tell, choose Unsure rather than guess. Choose Bad image if a pasted patch, speckle or deep shadow hides the ground.</p>
+  <p>In infrared view, healthy plants look red, broadleaf plants usually brighter red than conifers. Rock looks grey, and water looks nearly black.</p>
+  <dl id="guide"></dl>
+</details>
+<script>
+{
+const D=/*DATA*/null;
+const $=id=>document.getElementById(id),P=D.points,KEY="landcover-labels:"+D.set;
+// Follows the Mount Rainier map units behind each class (data/crosswalk/vmi_class_crosswalk.csv).
+const HELP={
+ "Conifer":"Needle-leaf forest and woodland, including stunted trees near the treeline and cliffs with trees.",
+ "Broadleaf tree":"Riverside and swamp broadleaf forest, including young growth and shrubs on gravel bars.",
+ "Tall shrub":"Sitka alder and vine maple thickets, common on avalanche paths.",
+ "Shrubland":"Low shrubs: heather, huckleberry, and wetlands dominated by willow or other shrubs.",
+ "Herbaceous":"Meadows, marshes and sedge wetlands, plus sparse alpine plants on pumice, scree or bedrock.",
+ "Rock barren":"Bare bedrock, scree, moraine and gravel. Ice covered by rock debris counts here, not as ice.",
+ "Snow and ice":"Exposed snow and glacier ice.",
+ "Water":"Lakes, ponds and rivers."};
+const PICKS=[...D.classes.map((c,i)=>[c,c,String(i+1)]),["unsure","Unsure","u"],["bad_image","Bad image","b"]];
+const VALID=new Set(PICKS.map(p=>p[0])),IDS=new Set(P.map(p=>p.id));
+let S={},at=0,infra=false,marks=true,stored=true,img={};
+try{S=JSON.parse(localStorage.getItem(KEY)||"{}")}catch(e){stored=false}
+
+const say=t=>{$("msg").textContent=t;$("msg").hidden=!t};
+const isDone=p=>!!(S[p.id]&&S[p.id].label);
+const done=()=>P.filter(isDone).length;
+function keep(){
+  try{localStorage.setItem(KEY,JSON.stringify(S));stored=true}
+  catch(e){stored=false;say("This browser isn't keeping your labels. Save them to a file before you close the page.")}
+}
+
+function photo(p){
+  const src="images/"+p.id+(infra?"_nir":"_rgb")+".jpg";
+  if(!img[src]){
+    const i=img[src]=new Image();
+    i.onload=draw;
+    i.onerror=()=>{if(P[at]===p)say("Can't find "+src+". Keep label.html in the same folder as its images folder.")};
+    i.src=src;
+  }
+  return img[src];
+}
+function paint(canvas,size){
+  const p=P[at],i=photo(p),px=Math.round(canvas.clientWidth*devicePixelRatio),x=canvas.getContext("2d");
+  if(!px)return;
+  if(canvas.width!==px)canvas.width=canvas.height=px;
+  x.clearRect(0,0,px,px);
+  if(!i.complete||!i.naturalWidth)return;
+  const w=Math.min(size||i.naturalWidth,i.naturalWidth),lim=i.naturalWidth-w;
+  const left=Math.min(Math.max(p.col+.5-w/2,0),lim),top=Math.min(Math.max(p.row+.5-w/2,0),lim),k=px/w;
+  x.imageSmoothingQuality="high";
+  x.filter="brightness("+$("light").value+")";
+  x.drawImage(i,left,top,w,w,0,0,px,px);
+  x.filter="none";
+  if(!marks)return;
+  const box=10/D.pixel*k,cx=(p.col+.5-left)*k,cy=(p.row+.5-top)*k,d=devicePixelRatio;
+  for(const[c,t]of[["#000",5],["#ffd43b",2]]){x.strokeStyle=c;x.lineWidth=t*d;x.strokeRect(cx-box/2,cy-box/2,box,box)}
+}
+function draw(){paint($("near"),+$("zoom").value/D.pixel);paint($("wide"))}
+
+function show(){
+  const p=P[at],s=S[p.id]||{},n=done();
+  $("title").textContent="Point "+(at+1)+" of "+P.length;
+  $("count").textContent=n+" labelled";
+  $("bar").max=P.length;$("bar").value=n;
+  $("where").textContent="The surrounding "+Math.round(256*D.pixel)+" m. "+p.elevation_m+" m elevation, "+p.slope_deg+"° slope. ";
+  if(p.latlon){
+    const a=document.createElement("a");
+    a.href="https://www.google.com/maps/search/?api=1&query="+p.latlon.join("%2C");
+    a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open in Google Maps";
+    $("where").append(a," (its photos may be from another year)");
+  }
+  for(const b of $("picks").children)b.setAttribute("aria-pressed",b.dataset.v===s.label);
+  $("note").value=s.note||"";
+  $("prev").disabled=at===0;$("next").disabled=at===P.length-1;$("todo").disabled=n===P.length;
+  $("view").textContent=infra?"Show natural colour (C)":"Show infrared (C)";
+  $("mark").textContent=marks?"Hide the box (M)":"Show the box (M)";
+  draw();
+  if(P[at+1]){const now=at;at=now+1;photo(P[at]);at=now}
+}
+function go(i){at=Math.min(Math.max(i,0),P.length-1);show()}
+function nextTodo(){
+  for(let k=1;k<=P.length;k++){const i=(at+k)%P.length;if(!isDone(P[i]))return go(i)}
+  show();
+}
+function pick(v){
+  const p=P[at],again=isDone(p);
+  S[p.id]={...S[p.id],label:v};
+  say("");keep();
+  if(done()===P.length){show();say("All "+P.length+" points are labelled. Save the labels to a file, then run scripts/score_points.py.")}
+  else if(again)show(); else nextTodo();
+}
+
+$("picks").innerHTML=PICKS.map(([v,t,k])=>'<button data-v="'+v+'"'+(v==="unsure"?' class="gap"':"")+'><kbd>'+k.toUpperCase()+"</kbd>"+t+"</button>").join("");
+$("guide").innerHTML=D.classes.map(c=>"<dt>"+c+"</dt><dd>"+(HELP[c]||"")+"</dd>").join("");
+$("picks").onclick=e=>{const b=e.target.closest("button");if(b)pick(b.dataset.v)};
+$("note").oninput=e=>{const id=P[at].id;S[id]={...S[id],note:e.target.value};keep()};
+$("prev").onclick=()=>go(at-1);$("next").onclick=()=>go(at+1);$("todo").onclick=nextTodo;
+const flipView=()=>{infra=!infra;show()},flipMark=()=>{marks=!marks;show()};
+$("view").onclick=flipView;$("mark").onclick=flipMark;
+$("light").oninput=draw;$("zoom").onchange=e=>{draw();e.target.blur()};
+$("light").onchange=e=>e.target.blur(); // hand the number keys back to the class buttons
+addEventListener("keydown",e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey||e.repeat||/^(TEXTAREA|SELECT|INPUT)$/.test(e.target.tagName))return;
+  const k=e.key.toLowerCase(),hit=PICKS.find(p=>p[2]===k);
+  if(hit)pick(hit[0]);
+  else if(k==="c")flipView(); else if(k==="m")flipMark();
+  else if(k==="arrowleft")go(at-1); else if(k==="arrowright")go(at+1);
+  else return;
+  e.preventDefault();
+});
+addEventListener("beforeunload",e=>{if(!stored&&done())e.preventDefault()});
+
+const cell=t=>'"'+String(t||"").replace(/"/g,'""')+'"';
+$("save").onclick=()=>{
+  const rows=P.filter(isDone).map(p=>[D.set,p.id,S[p.id].label,S[p.id].note].map(cell).join(","));
+  if(!rows.length)return say("Nothing is labelled yet.");
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob(["set,id,label,note\n"+rows.join("\n")+"\n"],{type:"text/csv"}));
+  a.download="labels.csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e4);
+  say("Saved "+rows.length+" labels to labels.csv in your downloads folder.");
+};
+function parse(t){
+  const out=[];let row=[],f="",q=false;
+  for(let i=0;i<t.length;i++){const c=t[i];
+    if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+    else if(c==='"')q=true; else if(c===","){row.push(f);f=""}
+    else if(c==="\n"){row.push(f);out.push(row);row=[];f=""} else if(c!=="\r")f+=c}
+  if(f||row.length){row.push(f);out.push(row)}
+  return out;
+}
+$("load").onchange=async e=>{
+  const file=e.target.files[0];e.target.value="";if(!file)return;
+  const rows=parse((await file.text()).replace(/^\uFEFF/,"")).slice(1).filter(r=>r.length>=3);
+  const mine=rows.filter(r=>r[0]===D.set&&IDS.has(r[1])&&VALID.has(r[2]));
+  if(!mine.length)return say("That file has no labels for this set of points.");
+  for(const r of mine)S[r[1]]={label:r[2],note:r[3]||""};
+  keep();
+  const i=P.findIndex(p=>!isDone(p));go(i<0?0:i);
+  say("Loaded "+mine.length+" labels."+(mine.length<rows.length?" Skipped "+(rows.length-mine.length)+" that don't belong to this set.":""));
+};
+const ro=new ResizeObserver(draw);ro.observe($("near"));ro.observe($("wide"));
+const first=P.findIndex(p=>!isDone(p));
+go(first<0?0:first);
+if(!stored)say("This browser can't store labels between visits. Save them to a file before you close the page.");
+}
+</script>
+</body>
+</html>

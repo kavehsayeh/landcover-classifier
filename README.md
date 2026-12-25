@@ -120,3 +120,24 @@ For a quick check that everything runs on your machine before renting a GPU, tra
 ```bash
 python scripts/train.py --model unet --stage baseline --limit 64 --max-steps 5 --precision 32-true --workers 0
 ```
+
+## Independent accuracy check
+
+The NPS map is itself a model's prediction, so `evaluate.py` measures agreement with that map, not accuracy on the ground. This check asks who is right where the two differ. Choose your final model on the validation scores first, then do this once for that model.
+
+```bash
+# 1. Predict Mount Rainier and draw 300 points where the model and map differ, 100 where they agree
+python scripts/pick_points.py runs/clay_full/checkpoints/best.ckpt
+# 2. Open labeling/clay_full/label.html in a browser, label the points, and save labels.csv
+# 3. Compare
+python scripts/score_points.py labeling/clay_full labels.csv
+```
+
+The page shows each point in natural colour and infrared, without either answer. Don't open `answers_do_not_open.csv` until you have finished. Labels are kept in the browser as you go, and the page can also save them to a file and load them back.
+
+| Piece | How it works |
+|---|---|
+| Sampling | Random pixels, at most one per chip. Pixels within 16 m of a chip border and masked pixels are left out. |
+| Accuracy gap | Where the two agree they are right or wrong together, so the gap is the share of the park where they differ times (share model right - share map right). |
+| Edges | Points within 6 m of a map class boundary are also reported separately, since small shifts between map and photo matter most there. |
+| Limits | Labels come from the same photos the model saw, by one person. Points marked unsure or bad image are left out, so the result covers only ground that can be judged from a photo. |

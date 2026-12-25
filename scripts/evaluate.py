@@ -14,11 +14,9 @@ import json
 from pathlib import Path
 
 import lightning as L
-import torch
 import yaml
 
-from landcover.training.runner import make_dataset, make_loader
-from landcover.training.task import SegmentationTask
+from landcover.training.runner import load_task, make_dataset, make_loader
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -45,16 +43,7 @@ def main() -> None:
     if args.workers is not None:
         cfg["train"]["num_workers"] = args.workers
 
-    # All weights are in the checkpoint, so skip loading the Clay file and the earlier run.
-    ckpt = torch.load(args.checkpoint, map_location="cpu", weights_only=False)
-    options = dict(ckpt["hyper_parameters"].get("model_options") or {})
-    options.pop("checkpoint", None)
-    if "encoder_weights" in options:
-        options["encoder_weights"] = None  # UNet: no need to fetch ImageNet weights again
-    task = SegmentationTask(**{**ckpt["hyper_parameters"], "model_options": options,
-                               "init_from": None})
-    task.load_state_dict(ckpt["state_dict"])
-    del ckpt
+    task = load_task(args.checkpoint)
     ds = make_dataset(cfg, ROOT, args.split, limit=args.limit)
     print(f"Scoring {args.checkpoint} on {len(ds)} {args.split} chips")
     trainer = L.Trainer(precision=args.precision or cfg["train"].get("precision", "bf16-mixed"),
@@ -72,7 +61,6 @@ def main() -> None:
         print(f"{name:<16}{s['iou']:7.3f}{s['precision']:7.3f}{s['recall']:8.3f}"
               f"{s['pixels']:14,d}")
     print(f"Saved {out}")
-
 
 
 if __name__ == "__main__":
