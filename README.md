@@ -100,6 +100,8 @@ python scripts/train.py --model clay_example --stage head_long --init-from runs/
 
 # Score any run on the held-out park (Mount Rainier)
 python scripts/evaluate.py runs/clay_full/checkpoints/best.ckpt
+# Test whether nearby training chips inflate a run's validation score
+python scripts/check_leakage.py runs/unet_baseline/checkpoints/best.ckpt
 ```
 
 | Piece | Choice |
@@ -114,6 +116,7 @@ python scripts/evaluate.py runs/clay_full/checkpoints/best.ckpt
 | Longer head runs | `head_long` starts from a finished run's best weights with a new optimizer and repeats the head schedule in cycles of 7 epochs, at most 3 cycles. Let b_k be the best val mIoU up to the end of cycle k, and b_0 the starting checkpoint's. Training stops once b_k - b_(k-1) < 0.003, or when another cycle would end after 3.5 h. Scores are compared only at cycle ends, because val mIoU drops when the learning rate restarts and recovers as it falls |
 | Checkpoints | `runs/<model>_<stage>/checkpoints/best.ckpt` (best val mIoU, weights only, so a run cannot be resumed from it); metrics in `runs/<run>/logs/` as CSV |
 | Evaluation | Overall accuracy, mIoU, macro F1, per-class IoU/precision/recall and the confusion matrix, saved as `runs/<run>/eval_<split>.json` |
+| Leakage check | Fits error = block + beta_d + alpha_(class, distance to own chip's edge) over the validation pixels, where d is the distance bin to the nearest training chip, with block-bootstrap intervals. beta_d below the 768-1280 m value means pixels near training data are easier. The raw error per distance is misleading, because pixels beside a training chip always sit at their own chip's edge. Saved as `runs/<run>/leakage_val.json` and `.png` (the chart needs matplotlib) |
 
 For a quick check that everything runs on your machine before renting a GPU, train the UNet for a few steps on CPU:
 
