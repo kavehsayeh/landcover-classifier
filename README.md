@@ -103,6 +103,8 @@ python scripts/sweep_class_weights.py runs/unet_baseline/checkpoints/best.ckpt
 
 # Score any run on the held-out park (Mount Rainier)
 python scripts/evaluate.py runs/clay_full/checkpoints/best.ckpt
+# The same with weaker class weights, at a beta chosen by the sweep above
+python scripts/evaluate.py runs/unet_baseline/checkpoints/best.ckpt --beta 0.8
 ```
 
 | Piece | Choice |
