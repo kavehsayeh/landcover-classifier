@@ -100,11 +100,11 @@ python scripts/train.py --model clay_example --stage head_long --init-from runs/
 
 # See on the validation chips whether weaker or stronger class weights would have scored better
 python scripts/sweep_class_weights.py runs/unet_baseline/checkpoints/best.ckpt
+# Then score the held-out park once at the beta it picked
+python scripts/evaluate.py runs/unet_baseline/checkpoints/best.ckpt --beta 0.8
 
 # Score any run on the held-out park (Mount Rainier)
 python scripts/evaluate.py runs/clay_full/checkpoints/best.ckpt
-# The same with weaker class weights, at a beta chosen by the sweep above
-python scripts/evaluate.py runs/unet_baseline/checkpoints/best.ckpt --beta 0.8
 ```
 
 | Piece | Choice |
