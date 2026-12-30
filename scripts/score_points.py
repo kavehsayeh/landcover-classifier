@@ -1,9 +1,9 @@
-"""Score hand labels from the labelling page against the model and the NPS map.
+"""Score hand labels from the labelling page against the models and the NPS map.
 
-  python scripts/score_points.py labeling/clay_full labels.csv
+  python scripts/score_points.py labeling/unet_baseline_vs_clay_full labels.csv
 
-Reports who was right where the two differ, and what that means for accuracy over the whole park.
-Saves result.json in the labelling folder.
+Estimates the accuracy of the map and of each model over the whole park, and the gap between every
+two of them. Saves result.json in the labelling folder.
 """
 
 from __future__ import annotations
@@ -15,6 +15,49 @@ from pathlib import Path
 
 from landcover.classes import CLASSES
 from landcover.labeling.scoring import SKIP, score
+
+
+def print_result(result: dict) -> None:
+    raters, skipped = result["raters"], result["skipped"]
+    wide = max(16, *(len(r) + 2 for r in raters))
+    names = "".join(f"{r:>{wide}}" for r in raters)
+    print(f"Labelled {result['points_labelled']} of {result['points_picked']} points "
+          f"({skipped['unsure']} unsure, {skipped['bad_image']} bad image; both left out)\n")
+
+    print("Estimated accuracy over the park (95% interval)")
+    for r, a in result["accuracy"].items():
+        print(f"  {r:<{wide}}" + (f"{a['estimate']:.1%} ({max(0, a['low']):.1%} to "
+                                  f"{min(1, a['high']):.1%})" if a else "not enough labels yet"))
+    print("\nGaps, in percentage points (95% interval)")
+    for g in result["gaps"]:
+        line, gap = f"  {g['first']} minus {g['second']}: ", g["gap"]
+        if gap is None:
+            print(line + "not enough labels yet")
+            continue
+        print(line + f"{100 * gap['estimate']:+.1f} ({100 * gap['low']:+.1f} to "
+              f"{100 * gap['high']:+.1f}), they differ on {g['differ_share']:.1%} of the park")
+        if gap["low"] <= 0 <= gap["high"]:
+            print("    Too close to call: this gap could be chance.")
+        else:
+            better = g["first"] if gap["estimate"] > 0 else g["second"]
+            print(f"    {better} is more accurate (p = {gap['p']:.2g}).")
+
+    print(f"\n{'Who was right':<{wide + 8}}{'share':>8}{'points':>8}{names}{'none':>7}")
+    for p in result["patterns"]:
+        print(f"{p['pattern']:<{wide + 8}}{p['share']:>8.1%}{p['points']:>8}"
+              + "".join(f"{p['right'][r]:>{wide}}" for r in raters) + f"{p['none_right']:>7}")
+    for title, k in (("Not all agree, near a map edge", "disputed_near_edge"),
+                     ("Not all agree, away from edges", "disputed_interior")):
+        d = result[k]
+        if d["right"]:
+            print(f"{title} ({d['points']} points): "
+                  + ", ".join(f"{r} right {d['right'][r]:.0%}" for r in raters))
+
+    if result["by_answers"]:
+        print("\nMost common disagreements, and how often each answer was right")
+        for p in result["by_answers"][:8]:
+            said = ", ".join(f"{r} {p['said'][r]} ({p['right'][r]})" for r in raters)
+            print(f"  {p['points']:>3} points: {said}")
 
 
 def main() -> None:
@@ -36,35 +79,10 @@ def main() -> None:
     unknown = {r["label"] for r in rows} - set(CLASSES) - set(SKIP)
     if unknown:
         raise SystemExit(f"Unknown labels in {args.labels}: {sorted(unknown)}")
-    result = score(key, {r["id"]: r["label"] for r in rows}, picker["disagreement_rate"])
+    shares = {tuple(p["pattern"]): p["share"] for p in picker["patterns"]}
+    result = score(key, {r["id"]: r["label"] for r in rows}, picker["raters"], shares)
     (args.folder / "result.json").write_text(json.dumps(result, indent=2))
-
-    skipped = result["skipped"]
-    print(f"Labelled {result['points_labelled']} of {result['points_picked']} points "
-          f"({skipped['unsure']} unsure, {skipped['bad_image']} bad image; both left out)\n")
-    print(f"{'Where the two differ':<24}{'points':>8}{'model right':>13}{'map right':>11}{'neither':>9}")
-    for name, k in (("All", "disagreements"), ("Near a map edge", "disagreements_near_edge"),
-                    ("Away from edges", "disagreements_interior")):
-        t = result[k]
-        print(f"{name:<24}{t['points']:>8}{t['model_right']:>13}{t['map_right']:>11}{t['neither']:>9}")
-    if "accuracy_gap" in result:
-        g = result["accuracy_gap"]
-        print(f"\nThe two differ on {result['disagreement_rate']:.1%} of the park.")
-        if "estimated_accuracy" in result:
-            e = result["estimated_accuracy"]
-            print(f"Estimated accuracy: model {e['model']:.1%}, map {e['map']:.1%}")
-        print(f"Model minus map: {100 * g['model_minus_map']:+.1f} points "
-              f"(95% interval {100 * g['low']:+.1f} to {100 * g['high']:+.1f})")
-        if result["sign_test_p"] >= 0.05:
-            print("Too close to call: this gap could be chance.")
-        else:
-            print(f"The {'model' if g['model_minus_map'] > 0 else 'map'} is more accurate on these "
-                  f"points (sign test p = {result['sign_test_p']:.3g}).")
-        print("\nMost common disagreements:")
-        print(f"  {'map said':<16}{'model said':<16}{'points':>7}{'model right':>13}{'map right':>11}")
-        for p in result["by_pair"][:8]:
-            print(f"  {p['map_said']:<16}{p['model_said']:<16}{p['points']:>7}"
-                  f"{p['model_right']:>13}{p['map_right']:>11}")
+    print_result(result)
     print(f"\nSaved {args.folder / 'result.json'}")
 
 

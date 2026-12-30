@@ -129,21 +129,27 @@ python scripts/train.py --model unet --stage baseline --limit 64 --max-steps 5 -
 
 ## Independent accuracy check
 
-The NPS map is itself a model's prediction, so `evaluate.py` measures agreement with that map, not accuracy on the ground. This check asks who is right where the two differ. Choose your final model on the validation scores first, then do this once for that model.
+The NPS map is itself a model's prediction, so `evaluate.py` measures agreement with that map, not accuracy on the ground. This check asks who is right where they differ, using points labelled by eye without seeing any of the answers. It compares the map with one model or two, each at the beta chosen for it on the validation chips. Fix the models and their betas first, then do this once.
 
 ```bash
-# 1. Predict Mount Rainier and draw 300 points where the model and map differ, 100 where they agree
-python scripts/pick_points.py runs/clay_full/checkpoints/best.ckpt
-# 2. Open labeling/clay_full/label.html in a browser, label the points, and save labels.csv
-# 3. Compare
-python scripts/score_points.py labeling/clay_full labels.csv
+# 1. Predict Mount Rainier with each model. Stop with Ctrl-C at any time and rerun to continue.
+python scripts/predict.py runs/unet_baseline/checkpoints/best.ckpt --beta 0.7
+python scripts/predict.py runs/clay_full/checkpoints/best.ckpt --beta 0.6
+# 2. Draw 300 points where the three don't all agree and 100 where they do
+python scripts/pick_points.py runs/unet_baseline/predictions_test_beta0.7 \
+    runs/clay_full/predictions_test_beta0.6
+# 3. Open labeling/unet_baseline_vs_clay_full/label.html, label the points, and save labels.csv
+# 4. Compare
+python scripts/score_points.py labeling/unet_baseline_vs_clay_full labels.csv
 ```
 
-The page shows each point in natural colour and infrared, without either answer. Don't open `answers_do_not_open.csv` until you have finished. Labels are kept in the browser as you go, and the page can also save them to a file and load them back.
+The page shows each point in natural colour and infrared, without any answer. Don't open `answers_do_not_open.csv` until you have finished. Labels are kept in the browser as you go, and the page can also save them to a file and load them back.
 
 | Piece | How it works |
 |---|---|
-| Sampling | Random pixels, at most one per chip. Pixels within 16 m of a chip border and masked pixels are left out. |
-| Accuracy gap | Where the two agree they are right or wrong together, so the gap is the share of the park where they differ times (share model right - share map right). |
+| Predictions | `predict.py` takes chips in one fixed random order for every model, so a part-finished model already covers a random sample of the park. `pick_points.py` uses the chips that every model has done. A finished model also gets its `eval_test_beta<beta>.json`, the same as from `evaluate.py --beta`. |
+| Sampling | With two models a pixel has one of five patterns: all agree, the map alone, either model alone, or all different. The 300 points are split over the last four by their share of the park, with at least 20 each. Pixels are random within a pattern, at most one per chip. Pixels within 16 m of a chip border and masked pixels are left out. |
+| Accuracy | Each pattern is weighted by its share of the park, so drawing more points where they differ does not distort the result. |
+| Gaps | Where two of them agree they are right or wrong together, so the gap between them comes only from the patterns where they differ. One set of labels gives all three gaps, each with a 95% interval. |
 | Edges | Points within 6 m of a map class boundary are also reported separately, since small shifts between map and photo matter most there. |
-| Limits | Labels come from the same photos the model saw, by one person. Points marked unsure or bad image are left out, so the result covers only ground that can be judged from a photo. |
+| Limits | Labels come from the same photos the models saw, by one person. Points marked unsure or bad image are left out, so the result covers only ground that can be judged from a photo. |
