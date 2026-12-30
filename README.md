@@ -98,6 +98,11 @@ python scripts/train.py --model clay --stage head --terrain --name clay_head_no_
 python scripts/train.py --model clay --stage head_long --init-from runs/clay_head/checkpoints/best.ckpt
 python scripts/train.py --model clay_example --stage head_long --init-from runs/clay_example_head/checkpoints/best.ckpt
 
+# See on the validation chips whether weaker or stronger class weights would have scored better
+python scripts/sweep_class_weights.py runs/unet_baseline/checkpoints/best.ckpt
+# Then score the held-out park once at the beta it picked
+python scripts/evaluate.py runs/unet_baseline/checkpoints/best.ckpt --beta 0.8
+
 # Score any run on the held-out park (Mount Rainier)
 python scripts/evaluate.py runs/clay_full/checkpoints/best.ckpt
 ```
@@ -109,6 +114,7 @@ python scripts/evaluate.py runs/clay_full/checkpoints/best.ckpt
 | Head baseline | `clay_example`: the head from Clay's own segmentation example (last block only, two 3x3 convs, PixelShuffle x8, no terrain, about 26 M parameters), trained with the same frozen encoder, chips, loss and epochs as stage 1 |
 | Clay metadata | One lat/lon per park and a fixed mid-July stamp, since the mosaics mix years and chips don't store coordinates |
 | Loss | Cross entropy, ignoring 255, with class weights proportional to frequency^-0.5, capped at 10x (`class_weight_power`) |
+| Class weight sweep | Predicts argmax_c [z_c - beta log w_c], with z the logits and w the loss weights. In the ideal case this equals training with `class_weight_power` x (1 - beta), so no retraining is needed. Validation chips only, never the test park. Saved as `runs/<run>/class_weight_sweep_val.json` |
 | Augmentation | Random flips and 90 degree rotations |
 | Schedule | AdamW, linear warmup then cosine to zero; bf16 mixed precision |
 | Longer head runs | `head_long` starts from a finished run's best weights with a new optimizer and repeats the head schedule in cycles of 7 epochs, at most 3 cycles. Let b_k be the best val mIoU up to the end of cycle k, and b_0 the starting checkpoint's. Training stops once b_k - b_(k-1) < 0.003, or when another cycle would end after 3.5 h. Scores are compared only at cycle ends, because val mIoU drops when the learning rate restarts and recovers as it falls |
