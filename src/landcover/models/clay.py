@@ -23,6 +23,7 @@ only the last encoder block and takes no terrain:
 from __future__ import annotations
 
 import re
+from contextlib import nullcontext
 from pathlib import Path
 
 import torch
@@ -157,7 +158,8 @@ class ClaySegmenter(nn.Module):
 
     def _encode(self, image, time, latlon):
         # With a frozen encoder, skip autograd bookkeeping entirely: saves memory and time.
-        ctx = torch.no_grad() if self._encoder_frozen else torch.enable_grad()
+        # Otherwise leave the caller's grad mode alone, so an outer torch.no_grad() still applies.
+        ctx = torch.no_grad() if self._encoder_frozen else nullcontext()
         with ctx:
             return self.encoder.forward_features(image, time, latlon, self.gsd, self.waves,
                                                  self.feature_layers)

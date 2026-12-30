@@ -2,10 +2,11 @@ import numpy as np
 import pytest
 import rasterio
 from rasterio.transform import from_origin
+from rasterio.warp import transform
 
 from landcover.classes import IGNORE_INDEX, load_crosswalk
 from landcover.data import chips as chipping
-from landcover.data.dem import tiles_for_bounds
+from landcover.data.dem import build_dem, snap_bounds, tiles_for_bounds
 from landcover.data.labels import build_luts, remap_raster
 
 CRS = "EPSG:26910"
@@ -24,6 +25,45 @@ def test_tiles_for_bounds():
     assert tiles_for_bounds(-121.9, 46.7, -121.5, 47.0) == ["n47w122"]
     assert sorted(tiles_for_bounds(-122.2, 46.5, -121.5, 47.2)) == [
         "n47w122", "n47w123", "n48w122", "n48w123"]
+
+
+def test_snap_bounds_grows_to_cell_edges():
+    grid = from_origin(-122.0, 47.0, 0.25, 0.25)
+    assert snap_bounds((-121.9, 46.1, -121.3, 46.6), grid) == (-122.0, 46.0, -121.25, 46.75)
+    aligned = (-121.75, 46.25, -121.5, 46.5)
+    assert snap_bounds(aligned, grid) == aligned
+
+
+def test_dem_is_not_shifted(tmp_path, monkeypatch):
+    # Two overlapping tiles on one lattice, holding a plane that counts cells from (-121, 47).
+    # Bilinear resampling is exact on a plane, so any error is a shift, in units of a DEM cell.
+    res, n, overlap = 1 / 1200, 1200, 6
+    for name, west in (("n47w122", -122.0), ("n47w121", -121.0)):
+        x0 = west - overlap * res
+        col, row = np.meshgrid(np.arange(n + 2 * overlap) + 0.5, np.arange(n + 2 * overlap) + 0.5)
+        plane = (x0 + 121.0) / res + col + 10 * (row - overlap)
+        with rasterio.open(tmp_path / f"{name}.tif", "w", driver="GTiff", height=plane.shape[0],
+                           width=plane.shape[1], count=1, dtype="float32", crs="EPSG:4269",
+                           transform=from_origin(x0, 47.0 + overlap * res, res, res),
+                           nodata=-999999.0) as dst:
+            dst.write(plane.astype(np.float32), 1)
+    real_open = rasterio.open
+    monkeypatch.setattr(rasterio, "open", lambda path, *args, **kwargs: real_open(
+        str(path).removeprefix("/vsicurl/"), *args, **kwargs))
+
+    for shift in (0, 31, 62):  # different positions of the reference relative to the DEM cells
+        grid = from_origin(649000 + shift, 5170000 + shift, 30, 30)
+        ref = _write(tmp_path / "ref.tif", np.zeros((200, 200), np.uint8), grid)
+        out = build_dem(ref, tmp_path / "dem.tif", str(tmp_path / "{tile}.tif"))
+        with rasterio.open(out) as ds:
+            got = ds.read(1)
+        cols, rows = np.meshgrid(np.arange(200), np.arange(200))
+        xs, ys = rasterio.transform.xy(grid, rows.ravel(), cols.ravel())
+        lon, lat = map(np.array, transform(CRS, "EPSG:4269", xs, ys))
+        assert lon.min() < -121 < lon.max()  # the reference spans both tiles
+        want = (lon + 121.0) / res + 10 * (47.0 - lat) / res
+        # GDAL's approximate transform leaves up to 0.08 here; unsnapped bounds give errors above 1
+        assert np.abs(got.ravel() - want).max() < 0.2
 
 
 def test_luts_and_remap(tmp_path):
@@ -71,6 +111,7 @@ def test_end_to_end_chips(tmp_path):
     rng = np.random.default_rng(0)
     image = rng.integers(1, 255, (4, size, size), dtype=np.uint8)
     image[:, :256, :256] = 0  # one empty chip
+    image[:, 256:266, 256:512] = 0  # a strip of missing imagery, small enough to keep its chip
     img = _write(tmp_path / "img.tif", image, from_origin(500000, 5200000, 1, 1))
     labels = np.zeros((2, size // 3, size // 3), np.uint8)
     labels[0] = 0  # conifer
@@ -93,6 +134,9 @@ def test_end_to_end_chips(tmp_path):
     assert np.allclose(npz["dem"], 1200.0)
     right = np.load(tmp_path / "chips" / "train" / "TEST_000000_000512.npz")
     assert (right["label"] == 7).all()
+    gap = np.load(tmp_path / "chips" / "train" / "TEST_000256_000256.npz")
+    for name in ("label", "wetland"):  # both are unknown where there is no imagery
+        assert (gap[name][:10] == IGNORE_INDEX).all() and (gap[name][10:] != IGNORE_INDEX).all()
 
 
 def test_select_chips_balances_train():

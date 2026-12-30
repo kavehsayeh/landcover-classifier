@@ -55,7 +55,7 @@ pytest
 # Quick look: labels and elevation only (about 160 MB of downloads)
 python scripts/prepare_data.py --steps download labels dem --skip-imagery
 
-# Everything, including the NAIP mosaics (about 70 GB of zips, more once unpacked)
+# Everything, including the NAIP mosaics (about 32 GB of zips, more once unpacked)
 python scripts/prepare_data.py
 ```
 
@@ -94,6 +94,9 @@ python scripts/train.py --model unet --stage baseline
 python scripts/train.py --model clay_example --stage head
 # Optional: our head without terrain, to separate the head design from the terrain input
 python scripts/train.py --model clay --stage head --terrain --name clay_head_no_terrain
+# Optional: up to about 3 h more training for a finished head run, stopping early if it stalls
+python scripts/train.py --model clay --stage head_long --init-from runs/clay_head/checkpoints/best.ckpt
+python scripts/train.py --model clay_example --stage head_long --init-from runs/clay_example_head/checkpoints/best.ckpt
 
 # Score any run on the held-out park (Mount Rainier)
 python scripts/evaluate.py runs/clay_full/checkpoints/best.ckpt
@@ -101,14 +104,15 @@ python scripts/evaluate.py runs/clay_full/checkpoints/best.ckpt
 
 | Piece | Choice |
 |---|---|
-| Inputs | 4 NAIP bands, standardised with Clay's NAIP statistics; elevation and slope from the DEM |
+| Inputs | 4 NAIP bands, standardised with Clay's NAIP statistics; elevation (capped at 2,800 m, about the highest in the training park; Mount Rainier reaches 4,390 m) and slope from the DEM |
 | Clay model | Clay v1.5 encoder (8 px patches, 24 blocks). The head reads blocks 6, 12, 18 and 24, upsamples to full resolution, and fuses a small conv stem over the bands plus terrain. Terrain enters the head, not the encoder, because Clay's patch embedding expects wavelengths. |
 | Head baseline | `clay_example`: the head from Clay's own segmentation example (last block only, two 3x3 convs, PixelShuffle x8, no terrain, about 26 M parameters), trained with the same frozen encoder, chips, loss and epochs as stage 1 |
 | Clay metadata | One lat/lon per park and a fixed mid-July stamp, since the mosaics mix years and chips don't store coordinates |
 | Loss | Cross entropy, ignoring 255, with class weights proportional to frequency^-0.5, capped at 10x (`class_weight_power`) |
 | Augmentation | Random flips and 90 degree rotations |
-| Schedule | AdamW, linear warmup then cosine; bf16 mixed precision |
-| Checkpoints | `runs/<model>_<stage>/checkpoints/best.ckpt` (best val mIoU) and `last.ckpt`; metrics in `runs/<run>/logs/` as CSV |
+| Schedule | AdamW, linear warmup then cosine to zero; bf16 mixed precision |
+| Longer head runs | `head_long` starts from a finished run's best weights with a new optimizer and repeats the head schedule in cycles of 7 epochs, at most 3 cycles. Let b_k be the best val mIoU up to the end of cycle k, and b_0 the starting checkpoint's. Training stops once b_k - b_(k-1) < 0.003, or when another cycle would end after 3.5 h. Scores are compared only at cycle ends, because val mIoU drops when the learning rate restarts and recovers as it falls |
+| Checkpoints | `runs/<model>_<stage>/checkpoints/best.ckpt` (best val mIoU, weights only, so a run cannot be resumed from it); metrics in `runs/<run>/logs/` as CSV |
 | Evaluation | Overall accuracy, mIoU, macro F1, per-class IoU/precision/recall and the confusion matrix, saved as `runs/<run>/eval_<split>.json` |
 
 For a quick check that everything runs on your machine before renting a GPU, train the UNet for a few steps on CPU:

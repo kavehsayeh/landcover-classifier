@@ -8,7 +8,7 @@ Steps, for each park (run all, or pick with --steps):
 
 Example:
   python scripts/prepare_data.py --parks MORA --steps labels dem
-  python scripts/prepare_data.py            # everything, all parks (about 70 GB of imagery)
+  python scripts/prepare_data.py            # everything, all parks (about 32 GB of imagery zips)
 """
 
 from __future__ import annotations
@@ -74,7 +74,8 @@ def main() -> None:
             imagery = find_one(raw / park / "imagery", "*.tif") # read park imagery
             # Plan chip boundaries. Toss chips with many unlabeled regions. Split into train, test, and val.
             planned = chipping.plan_chips(park, imagery, labels_tif, chip_cfg)
-            # Downsample to keep training costs down (1/3 of chips, rare classes preserved)
+            # Keep keep_fraction of the train and val chips (currently all of them). Below 1.0, train
+            # chips are sampled to favour rare classes.
             selected = chipping.select_chips(planned, chip_cfg)
             # Process, write, and index chips. Data is now ready.
             rows = chipping.write_chips(selected, imagery, labels_tif, dem_tif, chip_dir, chip_cfg)

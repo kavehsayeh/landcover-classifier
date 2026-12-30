@@ -11,7 +11,8 @@ from landcover.classes import CLASSES
 from landcover.data.dataset import ChipDataset, ChipDatasetConfig, class_pixel_counts, class_weights
 from landcover.training.task import SegmentationTask
 
-STAGE_KEYS = ("epochs", "lr", "encoder_lr_mult", "freeze_encoder", "unfreeze_last_n")
+STAGE_KEYS = ("epochs", "lr", "encoder_lr_mult", "freeze_encoder", "unfreeze_last_n", "seed",
+              "cycle_epochs", "min_gain", "max_hours")
 
 
 def dataset_config(cfg: dict) -> ChipDatasetConfig:
@@ -19,6 +20,7 @@ def dataset_config(cfg: dict) -> ChipDatasetConfig:
         bands=tuple(cfg["imagery"]["bands"]),
         terrain=tuple(cfg["model"].get("terrain", [])),
         pixel_size_m=float(cfg["model"].get("pixel_size_m", 1.0)),
+        elevation_max_m=cfg["model"].get("elevation_max_m"),  # absent in runs made before the cap
     )
 
 
@@ -43,6 +45,9 @@ def stage_settings(cfg: dict, stage: str) -> dict:
     unknown = set(settings) - set(STAGE_KEYS)
     if unknown:
         raise ValueError(f"Unknown keys in train.stages.{stage}: {sorted(unknown)}")
+    if settings.get("cycle_epochs") and settings["epochs"] % settings["cycle_epochs"]:
+        raise ValueError(f"train.stages.{stage}: epochs ({settings['epochs']}) must be a multiple of "
+                         f"cycle_epochs ({settings['cycle_epochs']})")
     return settings
 
 
@@ -68,6 +73,7 @@ def make_task(cfg: dict, root: Path, model_name: str, stage: str, train_ds: Chip
         warmup_frac=float(cfg["train"].get("warmup_frac", 0.05)), class_weights=weights,
         freeze_encoder=bool(settings.get("freeze_encoder", False)),
         unfreeze_last_n=settings.get("unfreeze_last_n"), init_from=init_from,
+        cycles=int(settings["epochs"]) // int(settings.get("cycle_epochs") or settings["epochs"]),
     )
 
 
