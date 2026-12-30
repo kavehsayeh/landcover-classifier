@@ -20,6 +20,19 @@ def tiles_for_bounds(west: float, south: float, east: float, north: float) -> li
     return tiles
 
 
+def snap_bounds(bounds: tuple[float, float, float, float],
+                transform: rasterio.Affine) -> tuple[float, float, float, float]:
+    """Grow (west, south, east, north) outward to the cell edges of a north-up grid.
+
+    rasterio's merge copies whole cells but georeferences the result from the bounds it is given.
+    Bounds that cut through cells therefore shift the data by up to half a cell.
+    """
+    west, south, east, north = bounds
+    x0, dx, y0, dy = transform.c, transform.a, transform.f, transform.e  # dy < 0
+    return (x0 + math.floor((west - x0) / dx) * dx, y0 + math.ceil((south - y0) / dy) * dy,
+            x0 + math.ceil((east - x0) / dx) * dx, y0 + math.floor((north - y0) / dy) * dy)
+
+
 def build_dem(reference: Path, out_path: Path, url_template: str) -> Path:
     """Write a float32 DEM (metres) matching the reference raster's grid, bilinear resampled.
 
@@ -35,7 +48,9 @@ def build_dem(reference: Path, out_path: Path, url_template: str) -> Path:
     print(f"  merging {len(urls)} 3DEP tiles")
     sources = [rasterio.open(u) for u in urls]
     try:
-        mosaic, mosaic_transform = merge(sources, bounds=padded, nodata=-999999.0)
+        # All 3DEP 1/3 arc-second tiles lie on one lattice, so the first tile's grid serves for all
+        snapped = snap_bounds(padded, sources[0].transform)
+        mosaic, mosaic_transform = merge(sources, bounds=snapped, nodata=-999999.0)
         src_crs = sources[0].crs
     finally:
         for s in sources:
