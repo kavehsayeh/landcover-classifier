@@ -14,6 +14,21 @@ class UNetSegmenter(nn.Module):
         # smp adapts the first conv of a pretrained encoder to more than 3 input channels
         self.net = smp.Unet(encoder_name=encoder, encoder_weights=encoder_weights,
                             in_channels=n_bands + n_terrain, classes=num_classes)
+        self._encoder_frozen = False
+
+    def set_encoder_trainable(self, trainable: bool, last_n_blocks: int | None = None) -> None:
+        """Freeze or unfreeze the whole encoder. last_n_blocks applies to Clay only; ignored here."""
+        for p in self.net.encoder.parameters():
+            p.requires_grad = trainable
+        self._encoder_frozen = not trainable
+        self.train(self.training)
+
+    def train(self, mode: bool = True):
+        super().train(mode)
+        if self._encoder_frozen:
+            # requires_grad=False does not stop BatchNorm from updating its running mean and variance
+            self.net.encoder.eval()
+        return self
 
     def encoder_parameters(self):
         return [p for p in self.net.encoder.parameters() if p.requires_grad]

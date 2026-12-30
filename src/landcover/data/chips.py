@@ -138,7 +138,8 @@ def select_chips(chips: list[Chip], cfg: ChipConfig) -> list[Chip]:
 def write_chips(chips: list[Chip], imagery_path: Path, labels_path: Path, dem_path: Path,
                 out_dir: Path, cfg: ChipConfig) -> list[dict]:
     """Pass 2: write chips as .npz with image (C,H,W uint8), dem (H,W float32 m),
-    label (H,W uint8) and wetland (H,W uint8). Returns index rows for the written chips."""
+    label (H,W uint8) and wetland (H,W uint8, 0/1 or 255 = unknown). Returns index rows for the
+    written chips."""
     rows = []
     with rasterio.open(imagery_path) as img, rasterio.open(labels_path) as lab, \
             rasterio.open(dem_path) as dem, \
@@ -156,7 +157,9 @@ def write_chips(chips: list[Chip], imagery_path: Path, labels_path: Path, dem_pa
             # Toss chips with missing elevation data. Label points with missing imagery with the ignore index.
             if np.isnan(elevation).any():
                 continue
-            label[(image == 0).all(axis=0)] = IGNORE_INDEX
+            empty = (image == 0).all(axis=0)
+            label[empty] = IGNORE_INDEX
+            wetland[empty] = IGNORE_INDEX
             # Save the resulting chip, wth metadata in rows.
             path = out_dir / chip.split / f"{chip.chip_id}.npz"
             path.parent.mkdir(parents=True, exist_ok=True)

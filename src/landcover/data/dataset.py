@@ -4,7 +4,7 @@ Each item is a dict of tensors:
   image   (C, H, W) float32, NAIP bands standardised with the Clay NAIP statistics
   terrain (T, H, W) float32, elevation and/or slope features, scaled to roughly unit range
   label   (H, W) int64, class ids 0-7 and IGNORE_INDEX (255)
-  wetland (H, W) uint8 flag, kept for later analysis
+  wetland (H, W) uint8 flag (0/1, 255 = unknown), kept for later analysis
   latlon  (4,) float32, sin/cos of the park's latitude and longitude (Clay metadata input)
   time    (4,) float32, sin/cos of acquisition week and hour (Clay metadata input)
 """
