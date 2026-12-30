@@ -74,8 +74,17 @@ a{color:var(--pick)}
 </main>
 <details open>
   <summary>How to decide</summary>
-  <p>Choose what covers most of the ground in the 10 m box. Judge it as part of its surroundings: a small gap between trees in a forest is still forest. If you can't tell, choose Unsure rather than guess. Choose Bad image if a pasted patch, speckle or deep shadow hides the ground.</p>
-  <p>In infrared view, healthy plants look red, broadleaf plants usually brighter red than conifers. Rock looks grey, and water looks nearly black.</p>
+  <p>Go by the park map's own rules, and judge the patch of ground the 10 m box sits in: a small gap between trees in a forest is still forest.</p>
+  <ol>
+    <li><b>Snow, ice or water</b> showing: choose that. Ice buried under rock debris is Rock barren.</li>
+    <li><b>Plants cover less than about 10%</b>: Rock barren. Above that it is a plant class, even if most of the ground is bare.</li>
+    <li><b>Broadleaf trees, or young growth on a river gravel bar</b>: Broadleaf tree.</li>
+    <li><b>Conifers scattered or dense enough to set the character of the patch</b>: Conifer. A few saplings in heather or meadow don't count.</li>
+    <li><b>Dense broadleaf shrubs taller than about 1.5 m, almost no trees</b>: Tall shrub.</li>
+    <li><b>Otherwise</b>: Shrubland if low woody shrubs lead, Herbaceous if grasses, sedges or flowers lead.</li>
+  </ol>
+  <p>In infrared view, plants look red to orange, and broadleaf plants are usually much brighter than conifers. Rock looks grey to blue-green, and clear water looks nearly black. Shadows help with height: tall trees throw long ones, shrubs short ones, meadows none. Decide from the picture first and use elevation only to settle a close call.</p>
+  <p>If you can't tell, choose Unsure rather than guess. Choose Bad image if a pasted patch, speckle or deep shadow hides the ground.</p>
   <dl id="guide"></dl>
 </details>
 <script>
@@ -84,14 +93,14 @@ const D=/*DATA*/null;
 const $=id=>document.getElementById(id),P=D.points,KEY="landcover-labels:"+D.set;
 // Follows the Mount Rainier map units behind each class (data/crosswalk/vmi_class_crosswalk.csv).
 const HELP={
- "Conifer":"Needle-leaf forest and woodland, including stunted trees near the treeline and cliffs with trees.",
- "Broadleaf tree":"Riverside and swamp broadleaf forest, including young growth and shrubs on gravel bars.",
- "Tall shrub":"Sitka alder and vine maple thickets, common on avalanche paths.",
- "Shrubland":"Low shrubs: heather, huckleberry, and wetlands dominated by willow or other shrubs.",
- "Herbaceous":"Meadows, marshes and sedge wetlands, plus sparse alpine plants on pumice, scree or bedrock.",
- "Rock barren":"Bare bedrock, scree, moraine and gravel. Ice covered by rock debris counts here, not as ice.",
- "Snow and ice":"Exposed snow and glacier ice.",
- "Water":"Lakes, ponds and rivers."};
+ "Conifer":"Separate pointed crowns with dark gaps between them, dark in both views. Includes open woodland in heather or meadow, wind-stunted mats near the treeline, and cliffs with trees.",
+ "Broadleaf tree":"Rounded, billowy crowns that run together, bright in infrared. Valley bottoms along rivers and swamps, mostly 600 to 1,100 m. Shrubs and saplings on gravel bars belong here too, up to about 1,400 m.",
+ "Tall shrub":"Sitka alder and vine maple thickets: an even, fine-grained bright carpet with hardly any shadow. Look for avalanche tracks running downhill and talus slopes, mostly 700 to 1,550 m.",
+ "Shrubland":"Low shrubs. Heather and huckleberry look darker, duller and more mottled than meadow, often with small conifers or rock between, mostly 1,400 to 2,200 m. Also wetlands led by willow or other shrubs.",
+ "Herbaceous":"Meadows, marshes and sedge wetlands: smooth, no shadows, bright in infrared when moist and pale or tan when dry. Also sparse alpine plants on pumice, scree or bedrock, seen as a faint red tint in infrared.",
+ "Rock barren":"Bare bedrock, scree, moraine and gravel, with no red tint in infrared. Ice covered by rock debris counts here, not as ice.",
+ "Snow and ice":"Exposed snow and glacier ice, white to pale blue in both views.",
+ "Water":"Lakes, ponds and rivers. Silty glacial rivers look pale rather than black."};
 const PICKS=[...D.classes.map((c,i)=>[c,c,String(i+1)]),["unsure","Unsure","u"],["bad_image","Bad image","b"]];
 const VALID=new Set(PICKS.map(p=>p[0])),IDS=new Set(P.map(p=>p.id));
 let S={},at=0,infra=false,marks=true,stored=true,img={};

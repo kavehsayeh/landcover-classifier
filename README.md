@@ -148,6 +148,7 @@ The page shows each point in natural colour and infrared, without any answer. Do
 | Piece | How it works |
 |---|---|
 | Predictions | `predict.py` takes chips in one fixed random order for every model, so a part-finished model already covers a random sample of the park. `pick_points.py` uses the chips that every model has done. A finished model also gets its `eval_test_beta<beta>.json`, the same as from `evaluate.py --beta`. |
+| Class rules | The page's guide follows the park's [map class key and descriptions](https://irma.nps.gov/DataStore/Reference/Profile/2285187), so that a label means the same as a map class. For example, ground with more than about 10% plants is a plant class even if most of it is bare. The photo cues are general photo reading, not from the park. |
 | Sampling | With two models a pixel has one of five patterns: all agree, the map alone, either model alone, or all different. The 300 points are split over the last four by their share of the park, with at least 20 each. Pixels are random within a pattern, at most one per chip. Pixels within 16 m of a chip border and masked pixels are left out. |
 | Accuracy | Each pattern is weighted by its share of the park, so drawing more points where they differ does not distort the result. |
 | Gaps | Where two of them agree they are right or wrong together, so the gap between them comes only from the patterns where they differ. One set of labels gives all three gaps, each with a 95% interval. |
