@@ -56,11 +56,7 @@ class SegmentationTask(L.LightningModule):
         self.model.load_state_dict(state, strict=True)
 
     def _set_trainable(self, freeze_encoder: bool, unfreeze_last_n: int | None) -> None:
-        if hasattr(self.model, "set_encoder_trainable"):
-            self.model.set_encoder_trainable(not freeze_encoder, unfreeze_last_n)
-        elif freeze_encoder:
-            for p in self.model.net.encoder.parameters():
-                p.requires_grad = False
+        self.model.set_encoder_trainable(not freeze_encoder, unfreeze_last_n)
 
     def configure_optimizers(self):
         hp = self.hparams

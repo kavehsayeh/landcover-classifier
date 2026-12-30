@@ -137,6 +137,43 @@ def test_clay_segmenter_forward_and_freezing(tmp_path):
                              for n in trainable)
 
 
+@pytest.mark.parametrize("trainable", [True, False])
+def test_clay_respects_outer_no_grad(tmp_path, trainable):
+    batch = _batch(ChipDataset(_make_chips(tmp_path), "train"))
+    model = ClaySegmenter(len(CLASSES), WAVES, n_terrain=2, feature_layers=(2, 4),
+                          head_channels=64, encoder_kwargs=TINY_CLAY)
+    model.set_encoder_trainable(trainable)
+
+    def features():
+        return model._encode(batch["image"], batch["time"], batch["latlon"])
+
+    assert all(f.requires_grad == trainable for f in features())
+    with torch.no_grad():
+        assert not any(f.requires_grad for f in features())
+        assert not model(batch).requires_grad
+
+
+def test_frozen_unet_encoder_does_not_change(tmp_path):
+    import lightning as L
+    ds = ChipDataset(_make_chips(tmp_path), "train")
+    task = SegmentationTask("unet", len(CLASSES), WAVES, 2,
+                            {"encoder": "resnet18", "encoder_weights": None}, lr=1e-2,
+                            freeze_encoder=True, warmup_frac=0.0)
+    net = task.model.net
+    before = {k: v.clone() for k, v in net.state_dict().items()}  # includes BatchNorm statistics
+    trainer = L.Trainer(max_epochs=2, accelerator="cpu", logger=False, enable_checkpointing=False,
+                        enable_progress_bar=False, num_sanity_val_steps=0)
+    loader = torch.utils.data.DataLoader(ds, batch_size=2)
+    trainer.fit(task, loader, torch.utils.data.DataLoader(ChipDataset(tmp_path, "val"), batch_size=2))
+    changed = {k for k, v in net.state_dict().items() if not torch.equal(v, before[k])}
+    assert changed and not any(k.startswith("encoder.") for k in changed)
+    # Unfreezing brings BatchNorm updates back
+    task.model.train()
+    assert not net.encoder.bn1.training
+    task.model.set_encoder_trainable(True)
+    assert net.encoder.bn1.training and task.model.encoder_parameters()
+
+
 def test_clay_example_head(tmp_path):
     ds = ChipDataset(_make_chips(tmp_path), "train", ChipDatasetConfig(terrain=()))
     model = ClaySegmenter(len(CLASSES), WAVES, n_terrain=0, head="clay_example",

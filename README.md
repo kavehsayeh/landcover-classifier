@@ -55,7 +55,7 @@ pytest
 # Quick look: labels and elevation only (about 160 MB of downloads)
 python scripts/prepare_data.py --steps download labels dem --skip-imagery
 
-# Everything, including the NAIP mosaics (about 70 GB of zips, more once unpacked)
+# Everything, including the NAIP mosaics (about 32 GB of zips, more once unpacked)
 python scripts/prepare_data.py
 ```
 
