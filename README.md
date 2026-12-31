@@ -126,3 +126,26 @@ For a quick check that everything runs on your machine before renting a GPU, tra
 ```bash
 python scripts/train.py --model unet --stage baseline --limit 64 --max-steps 5 --precision 32-true --workers 0
 ```
+
+## Maps for the report
+
+`predict.py` saves a model's predicted chips, and `make_maps.py` joins them into maps of the whole test area. Give each model the beta chosen for it on the validation chips.
+
+```bash
+# Stop with Ctrl-C at any time and rerun to continue. The maps need every chip.
+python scripts/predict.py runs/unet_baseline/checkpoints/best.ckpt --beta 0.7
+python scripts/predict.py runs/clay_full/checkpoints/best.ckpt --beta 0.6
+python scripts/make_maps.py runs/unet_baseline/predictions_test_beta0.7 \
+    runs/clay_full/predictions_test_beta0.6
+```
+
+A finished `predict.py` run also saves `runs/<run>/eval_test_beta<beta>.json`, the same scores as `evaluate.py --beta`. `make_maps.py` writes one PNG per model, the models next to the NPS map (`comparison.png`), GeoTIFFs of all three, and `class_shares.csv` to `maps/MORA/`. Given two models, it also writes `agreement.png` (and `.tif`), which shows where the two models and the NPS map agree or differ, and `agreement_shares.csv`.
+
+| Piece | How it works |
+|---|---|
+| Joining | Chips lie on a regular grid without overlap, so each goes to its own place unchanged |
+| Cell size | Each 16 x 16 px cell (16 m) shows its most common class. Pixels masked in the NPS map don't vote, and a cell with fewer than half its pixels left is grey. Change it with `--cell` |
+| Agreement map | Each pixel has one of five patterns: all three agree, only the first model differs, only the second differs, only the NPS map differs, or all three differ. The pattern is found per 1 m pixel, and each cell shows its most common one, so a cell marked as agreeing can still hold some disagreement. The shares count every pixel |
+| Class shares | Counted on the 1 m pixels, not the 16 m cells, over the same pixels for every map |
+| Grey areas | Places the NPS map covers but we don't score: development, roads, burned areas, timberland with uncertain vegetation, and chips that were dropped |
+| Extent | The NPS map reaches past the park boundary, and so do these maps |
