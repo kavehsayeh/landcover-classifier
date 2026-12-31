@@ -154,3 +154,22 @@ The page shows each point in natural colour and infrared, without any answer. Do
 | Gaps | Where two of them agree they are right or wrong together, so the gap between them comes only from the patterns where they differ. One set of labels gives all three gaps, each with a 95% interval. |
 | Edges | Points within 6 m of a map class boundary are also reported separately, since small shifts between map and photo matter most there. |
 | Limits | Labels come from the same photos the models saw, by one person. Points marked unsure or bad image are left out, so the result covers only ground that can be judged from a photo. |
+
+## Maps for the report
+
+`make_maps.py` joins the chips saved by `predict.py` into maps of the whole test area. It needs every chip, so let both predictions finish. If you are doing the blind check above, finish labelling before you look at the maps.
+
+```bash
+python scripts/make_maps.py runs/unet_baseline/predictions_test_beta0.7 \
+    runs/clay_full/predictions_test_beta0.6
+```
+
+This writes one PNG per model, the models next to the NPS map (`comparison.png`), GeoTIFFs of all three, and `class_shares.csv` to `maps/MORA/`.
+
+| Piece | How it works |
+|---|---|
+| Joining | Chips lie on a regular grid without overlap, so each goes to its own place unchanged |
+| Cell size | Each 16 x 16 px cell (16 m) shows its most common class. Pixels masked in the NPS map don't vote, and a cell with fewer than half its pixels left is grey. Change it with `--cell` |
+| Class shares | Counted on the 1 m pixels, not the 16 m cells, over the same pixels for every map |
+| Grey areas | Places the NPS map covers but we don't score: development, roads, burned areas, timberland with uncertain vegetation, and chips that were dropped |
+| Extent | The NPS map reaches past the park boundary, and so do these maps |
