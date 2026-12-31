@@ -3,12 +3,12 @@
   python scripts/predict.py runs/clay_full/checkpoints/best.ckpt --beta 0.6
 
 Writes <run>/predictions_<split>_beta<beta>/<chip_id>.png (pixel value = class id), for
-scripts/pick_points.py. Once every chip is done it also writes <run>/eval_<split>_beta<beta>.json,
+scripts/make_maps.py. Once every chip is done it also writes <run>/eval_<split>_beta<beta>.json,
 the same scores evaluate.py gives, so a slow model needs only one pass.
 
 It can be stopped with Ctrl-C at any time; running the same command again continues where it
 stopped. Chips are predicted in a fixed random order that is the same for every model, so a
-part-finished folder is a random sample of the park and can already be used to pick points.
+part-finished folder is a random sample of the park.
 """
 
 from __future__ import annotations

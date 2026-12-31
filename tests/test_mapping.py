@@ -2,7 +2,16 @@ import numpy as np
 import pytest
 
 from landcover.classes import IGNORE_INDEX
-from landcover.mapping import assemble, majority
+from landcover.mapping import (
+    ALL_AGREE,
+    ALL_DIFFER,
+    FIRST_MATCHES,
+    MAP_DIFFERS,
+    SECOND_MATCHES,
+    agreement,
+    assemble,
+    majority,
+)
 
 
 def test_majority_votes_ties_and_masked():
@@ -35,3 +44,19 @@ def test_assemble_rejects_bad_grids():
         assemble([{"row": 3, "col": 0}], lambda r: [], 1, chip_px=8, cell=4)
     with pytest.raises(ValueError):
         assemble([{"row": 0, "col": 0}], lambda r: [], 1, chip_px=8, cell=3)
+
+
+def test_agreement_patterns():
+    # Every combination of three classes for the first model, the second model and the map.
+    first, second, ref = np.indices((3, 3, 3)).reshape(3, 1, 27).astype(np.uint8)
+    out = agreement(first, second, ref)[0]
+    for u, c, m, got in zip(first[0], second[0], ref[0], out):
+        want = {(True, True): ALL_AGREE, (True, False): FIRST_MATCHES,
+                (False, True): SECOND_MATCHES}.get((u == m, c == m))
+        assert got == (want if want is not None else MAP_DIFFERS if u == c else ALL_DIFFER)
+    assert np.bincount(out).tolist() == [3, 6, 6, 6, 6]
+
+
+def test_agreement_leaves_masked_pixels_out():
+    masked = np.full((1, 2), IGNORE_INDEX, np.uint8)
+    assert (agreement(np.zeros((1, 2)), np.ones((1, 2)), masked) == IGNORE_INDEX).all()

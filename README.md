@@ -127,49 +127,25 @@ For a quick check that everything runs on your machine before renting a GPU, tra
 python scripts/train.py --model unet --stage baseline --limit 64 --max-steps 5 --precision 32-true --workers 0
 ```
 
-## Independent accuracy check
-
-The NPS map is itself a model's prediction, so `evaluate.py` measures agreement with that map, not accuracy on the ground. This check asks who is right where they differ, using points labelled by eye without seeing any of the answers. It compares the map with one model or two, each at the beta chosen for it on the validation chips. Fix the models and their betas first, then do this once.
-
-```bash
-# 1. Predict Mount Rainier with each model. Stop with Ctrl-C at any time and rerun to continue.
-python scripts/predict.py runs/unet_baseline/checkpoints/best.ckpt --beta 0.7
-python scripts/predict.py runs/clay_full/checkpoints/best.ckpt --beta 0.6
-# 2. Draw 300 points where the three don't all agree and 100 where they do
-python scripts/pick_points.py runs/unet_baseline/predictions_test_beta0.7 \
-    runs/clay_full/predictions_test_beta0.6
-# 3. Open labeling/unet_baseline_vs_clay_full/label.html, label the points, and save labels.csv
-# 4. Compare
-python scripts/score_points.py labeling/unet_baseline_vs_clay_full labels.csv
-```
-
-The page shows each point in natural colour and infrared, without any answer. Don't open `answers_do_not_open.csv` until you have finished. Labels are kept in the browser as you go, and the page can also save them to a file and load them back.
-
-| Piece | How it works |
-|---|---|
-| Predictions | `predict.py` takes chips in one fixed random order for every model, so a part-finished model already covers a random sample of the park. `pick_points.py` uses the chips that every model has done. A finished model also gets its `eval_test_beta<beta>.json`, the same as from `evaluate.py --beta`. |
-| Class rules | The page's guide follows the park's [map class key and descriptions](https://irma.nps.gov/DataStore/Reference/Profile/2285187), so that a label means the same as a map class. For example, ground with more than about 10% plants is a plant class even if most of it is bare. The photo cues are general photo reading, not from the park. |
-| Sampling | With two models a pixel has one of five patterns: all agree, the map alone, either model alone, or all different. The 300 points are split over the last four by their share of the park, with at least 20 each. Pixels are random within a pattern, at most one per chip. Pixels within 16 m of a chip border and masked pixels are left out. |
-| Accuracy | Each pattern is weighted by its share of the park, so drawing more points where they differ does not distort the result. |
-| Gaps | Where two of them agree they are right or wrong together, so the gap between them comes only from the patterns where they differ. One set of labels gives all three gaps, each with a 95% interval. |
-| Edges | Points within 6 m of a map class boundary are also reported separately, since small shifts between map and photo matter most there. |
-| Limits | Labels come from the same photos the models saw, by one person. Points marked unsure or bad image are left out, so the result covers only ground that can be judged from a photo. |
-
 ## Maps for the report
 
-`make_maps.py` joins the chips saved by `predict.py` into maps of the whole test area. It needs every chip, so let both predictions finish. If you are doing the blind check above, finish labelling before you look at the maps.
+`predict.py` saves a model's predicted chips, and `make_maps.py` joins them into maps of the whole test area. Give each model the beta chosen for it on the validation chips.
 
 ```bash
+# Stop with Ctrl-C at any time and rerun to continue. The maps need every chip.
+python scripts/predict.py runs/unet_baseline/checkpoints/best.ckpt --beta 0.7
+python scripts/predict.py runs/clay_full/checkpoints/best.ckpt --beta 0.6
 python scripts/make_maps.py runs/unet_baseline/predictions_test_beta0.7 \
     runs/clay_full/predictions_test_beta0.6
 ```
 
-This writes one PNG per model, the models next to the NPS map (`comparison.png`), GeoTIFFs of all three, and `class_shares.csv` to `maps/MORA/`.
+A finished `predict.py` run also saves `runs/<run>/eval_test_beta<beta>.json`, the same scores as `evaluate.py --beta`. `make_maps.py` writes one PNG per model, the models next to the NPS map (`comparison.png`), GeoTIFFs of all three, and `class_shares.csv` to `maps/MORA/`. Given two models, it also writes `agreement.png` (and `.tif`), which shows where the two models and the NPS map agree or differ, and `agreement_shares.csv`.
 
 | Piece | How it works |
 |---|---|
 | Joining | Chips lie on a regular grid without overlap, so each goes to its own place unchanged |
 | Cell size | Each 16 x 16 px cell (16 m) shows its most common class. Pixels masked in the NPS map don't vote, and a cell with fewer than half its pixels left is grey. Change it with `--cell` |
+| Agreement map | Each pixel has one of five patterns: all three agree, only the first model differs, only the second differs, only the NPS map differs, or all three differ. The pattern is found per 1 m pixel, and each cell shows its most common one, so a cell marked as agreeing can still hold some disagreement. The shares count every pixel |
 | Class shares | Counted on the 1 m pixels, not the 16 m cells, over the same pixels for every map |
 | Grey areas | Places the NPS map covers but we don't score: development, roads, burned areas, timberland with uncertain vegetation, and chips that were dropped |
 | Extent | The NPS map reaches past the park boundary, and so do these maps |

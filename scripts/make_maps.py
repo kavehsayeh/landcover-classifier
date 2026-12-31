@@ -6,10 +6,10 @@
 Writes to maps/<park>/:
   <run>.png         one map per model
   comparison.png    the models next to the NPS map
-  <run>.tif, nps_map.tif   the same maps as GeoTIFFs, for GIS software
+  agreement.png     with two models: where they and the NPS map agree or differ
+  *.tif             the same maps as GeoTIFFs, for GIS software
   class_shares.csv  share of the scored area in each class, counted at full resolution
-
-If you plan to label points by eye (scripts/pick_points.py), finish that before looking at these.
+  agreement_shares.csv  the same for the agreement map
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+from collections.abc import Sequence
 from pathlib import Path
 
 import matplotlib
@@ -35,20 +36,22 @@ from rasterio.vrt import WarpedVRT
 from landcover.classes import CLASSES, IGNORE_INDEX
 from landcover.data.dataset import read_index
 from landcover.data.download import find_one
-from landcover.mapping import assemble
+from landcover.mapping import agreement, assemble
 
 ROOT = Path(__file__).resolve().parents[1]
 # In class id order. Checked for separation under colour blindness (all pairs).
 COLORS = ("#14532d", "#8ed04b", "#8e3b8f", "#e07b1f", "#f6e79a", "#8a7f78", "#a9def5", "#1f5fd0")
-MASKED = "#dedede"  # inside the NPS map but not scored
+# In the order of the constants in landcover.mapping, checked the same way.
+AGREEMENT_COLORS = ("#8fc7a0", "#e8730c", "#1f4fc4", "#b5178a", "#111111")
+MASKED = "#e2e2e2"  # inside the NPS map but not scored
 INK = "#222222"
 PARK_NAMES = {"MORA": "Mount Rainier", "NOCA": "North Cascades", "OLYM": "Olympic"}
 
 
-def colorize(classes: np.ndarray, mapped: np.ndarray) -> np.ndarray:
-    """RGB image: class colours, grey where the NPS map has data but there is no class, else white."""
+def colorize(classes: np.ndarray, mapped: np.ndarray, colors: tuple[str, ...]) -> np.ndarray:
+    """RGB image: the given colours, grey where the NPS map has data but there is no class, else white."""
     lut = np.ones((256, 3), np.float32)
-    lut[:len(CLASSES)] = [to_rgb(c) for c in COLORS]
+    lut[:len(colors)] = [to_rgb(c) for c in colors]
     rgb = lut[classes]
     rgb[(classes == IGNORE_INDEX) & mapped] = to_rgb(MASKED)
     return rgb
@@ -70,20 +73,41 @@ def draw(ax, rgb: np.ndarray, cell_m: float, title: str, scale_bar: bool) -> Non
                 arrowprops={"arrowstyle": "-|>", "color": INK})
 
 
-def legend(fig, labels: list[str], **kwargs) -> None:
+def legend(fig, labels: Sequence[str], colors: tuple[str, ...], **kwargs) -> None:
     handles = [Patch(facecolor=c, edgecolor="#777777", linewidth=0.5, label=text)
-               for c, text in zip([*COLORS, MASKED], [*labels, "Not scored"])]
+               for c, text in zip([*colors, MASKED], [*labels, "Not scored"])]
     fig.legend(handles=handles, frameon=False, labelcolor=INK, **kwargs)
 
 
-def write_geotiff(path: Path, classes: np.ndarray, crs, transform) -> None:
+def save_map(path: Path, rgb: np.ndarray, cell_m: float, title: str, labels: Sequence[str],
+             shares: np.ndarray, colors: tuple[str, ...]) -> None:
+    """One map with its legend and each entry's share of the scored area."""
+    fig = plt.figure(figsize=(14.6, 10.5))
+    draw(fig.add_axes((0.02, 0.07, 0.695, 0.88)), rgb, cell_m, title, True)
+    legend(fig, [f"{c}  {100 * s:.1f}%" for c, s in zip(labels, shares)], colors,
+           loc="center left", bbox_to_anchor=(0.72, 0.5), fontsize=11, title="Share of scored area",
+           title_fontsize=11, alignment="left")
+    fig.savefig(path, dpi=300)
+    plt.close(fig)
+
+
+def write_shares(path: Path, header: list[str], labels: Sequence[str], shares: np.ndarray) -> None:
+    with open(path, "w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(header)
+        for label, values in zip(labels, shares.T):
+            writer.writerow([label, *(f"{v:.5f}" for v in values)])
+
+
+def write_geotiff(path: Path, classes: np.ndarray, labels: Sequence[str], colors: tuple[str, ...],
+                  crs, transform) -> None:
     with rasterio.open(path, "w", driver="GTiff", height=classes.shape[0], width=classes.shape[1],
                        count=1, dtype="uint8", nodata=IGNORE_INDEX, crs=crs, transform=transform,
                        compress="deflate", tiled=True) as dst:
         dst.write(classes, 1)
         dst.write_colormap(1, {i: tuple(round(255 * v) for v in to_rgb(c))
-                               for i, c in enumerate(COLORS)})
-        dst.update_tags(1, **{f"class_{i}": name for i, name in enumerate(CLASSES)})
+                               for i, c in enumerate(colors)})
+        dst.update_tags(1, **{f"class_{i}": name for i, name in enumerate(labels)})
 
 
 def main() -> None:
@@ -124,6 +148,8 @@ def main() -> None:
         raise SystemExit("Some chips have no prediction yet, so the map would have holes. Rerun "
                          "predict.py to finish them, or pass --partial to draw what is there.")
 
+    compare = len(folders) == 2
+
     def read(row: dict) -> list[np.ndarray]:
         with np.load(chip_dir / row["path"]) as z:
             label = z["label"]
@@ -132,10 +158,16 @@ def main() -> None:
             with Image.open(folder / f"{row['chip_id']}.png") as im:
                 # The models have no class for the masked units, so leave those out everywhere.
                 maps.append(np.where(label == IGNORE_INDEX, IGNORE_INDEX, np.array(im)))
+        if compare:
+            maps.append(agreement(*maps, label))
         return [*maps, label]
 
-    maps, counts, (top, left) = assemble(rows, read, len(titles), cfg["chips"]["size_px"], args.cell)
+    maps, counts, (top, left) = assemble(rows, read, len(titles) + compare, cfg["chips"]["size_px"],
+                                         args.cell)
     shares = counts / counts.sum(axis=1, keepdims=True)
+    if compare:  # its values are agreement patterns, not classes, so keep it apart
+        pattern_map, pattern_shares = maps[2], shares[2, :len(AGREEMENT_COLORS)]
+        maps, shares = np.delete(maps, 2, axis=0), np.delete(shares, 2, axis=0)
 
     with rasterio.open(find_one(raw / park / "imagery", "*.tif")) as src:
         crs = src.crs
@@ -151,33 +183,34 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     cell_m = transform.a
     place = PARK_NAMES.get(park, park)
-    rgbs = [colorize(m, mapped) for m in maps]
+    rgbs = [colorize(m, mapped, COLORS) for m in maps]
     for name, title, rgb, share in zip(names, titles, rgbs, shares):
-        fig = plt.figure(figsize=(13, 10.5))
-        draw(fig.add_axes((0.02, 0.07, 0.78, 0.88)), rgb, cell_m,
-             f"Predicted land cover, {place}: {title}", True)
-        legend(fig, [f"{c}  {100 * s:.1f}%" for c, s in zip(CLASSES, share)], loc="center left",
-               bbox_to_anchor=(0.8, 0.5), fontsize=11, title="Share of scored area",
-               title_fontsize=11, alignment="left")
-        fig.savefig(out / f"{name}.png", dpi=300)
-        plt.close(fig)
+        save_map(out / f"{name}.png", rgb, cell_m, f"Predicted land cover, {place}: {title}",
+                 CLASSES, share, COLORS)
 
     fig, axes = plt.subplots(1, len(titles), figsize=(6 * len(titles), 7.2), layout="constrained")
     fig.get_layout_engine().set(rect=(0, 0.1, 1, 0.9))
     for i, (ax, rgb, title) in enumerate(zip(axes, rgbs, titles)):
         draw(ax, rgb, cell_m, title, i == 0)
-    legend(fig, list(CLASSES), loc="lower center", ncols=len(CLASSES) + 1, fontsize=11,
+    legend(fig, CLASSES, COLORS, loc="lower center", ncols=len(CLASSES) + 1, fontsize=11,
            columnspacing=1.4, handlelength=1.4)
     fig.savefig(out / "comparison.png", dpi=300)
     plt.close(fig)
 
     for name, m in zip([*names, "nps_map"], maps):
-        write_geotiff(out / f"{name}.tif", m, crs, transform)
-    with open(out / "class_shares.csv", "w", newline="") as f:
-        writer = csv.writer(f)
-        writer.writerow(["class", *names, "nps_map"])
-        for c, values in zip(CLASSES, shares.T):
-            writer.writerow([c, *(f"{v:.5f}" for v in values)])
+        write_geotiff(out / f"{name}.tif", m, CLASSES, COLORS, crs, transform)
+    write_shares(out / "class_shares.csv", ["class", *names, "nps_map"], CLASSES, shares)
+
+    if compare:
+        a, b = names
+        patterns = ["All three agree", f"Only {b} differs", f"Only {a} differs",
+                    "Only the NPS map differs", "All three differ"]
+        save_map(out / "agreement.png", colorize(pattern_map, mapped, AGREEMENT_COLORS), cell_m,
+                 f"Agreement at {place}: {titles[0]}, {titles[1]} and the NPS map", patterns,
+                 pattern_shares, AGREEMENT_COLORS)
+        write_geotiff(out / "agreement.tif", pattern_map, patterns, AGREEMENT_COLORS, crs, transform)
+        write_shares(out / "agreement_shares.csv", ["pattern", "share"], patterns,
+                     pattern_shares[None])
     print(f"Saved maps in {out}")
 
 

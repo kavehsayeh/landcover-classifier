@@ -56,3 +56,23 @@ def assemble(rows: list[dict], read: Callable[[dict], Iterable[np.ndarray]], n_m
                 maps[i, r:r + n, c:c + n] = small
                 counts[i] += count
     return maps, counts, (int(top), int(left))
+
+
+# Every way the first model, the second model and the NPS map can agree at a pixel.
+ALL_AGREE, FIRST_MATCHES, SECOND_MATCHES, MAP_DIFFERS, ALL_DIFFER = range(5)
+
+
+def agreement(first: np.ndarray, second: np.ndarray, reference: np.ndarray) -> np.ndarray:
+    """Per pixel: which of two models and the reference map agree (the constants above).
+
+    FIRST_MATCHES means the first model has the reference's class and the second does not.
+    MAP_DIFFERS means the models agree with each other but not with the reference. Pixels where the
+    reference is IGNORE_INDEX stay IGNORE_INDEX.
+    """
+    out = np.full(reference.shape, ALL_DIFFER, np.uint8)
+    out[first == second] = MAP_DIFFERS
+    out[second == reference] = SECOND_MATCHES
+    out[first == reference] = FIRST_MATCHES
+    out[(first == reference) & (second == reference)] = ALL_AGREE
+    out[reference == IGNORE_INDEX] = IGNORE_INDEX
+    return out

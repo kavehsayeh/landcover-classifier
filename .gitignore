@@ -15,5 +15,4 @@ checkpoints/
 lightning_logs/
 runs/
 wandb/
-/labeling/
 /maps/
